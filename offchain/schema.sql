@@ -1,0 +1,105 @@
+CREATE TABLE indexer_state (
+    processor_name TEXT PRIMARY KEY,
+    last_success_version NUMERIC(20, 0) NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE markets (
+    market_id NUMERIC(20, 0) PRIMARY KEY,
+    market_address TEXT NOT NULL UNIQUE,
+    base_asset TEXT NOT NULL,
+    quote_asset TEXT NOT NULL,
+    price_scale NUMERIC(20, 0) NOT NULL,
+    size_scale NUMERIC(20, 0) NOT NULL,
+    tick_size NUMERIC(20, 0) NOT NULL,
+    lot_size NUMERIC(20, 0) NOT NULL,
+    taker_fee_bps INTEGER NOT NULL,
+    creation_version NUMERIC(20, 0) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE orders (
+    market_id NUMERIC(20, 0) NOT NULL REFERENCES markets(market_id),
+    order_id NUMERIC(39, 0) NOT NULL,
+    owner_address TEXT NOT NULL,
+    client_order_id TEXT,
+    is_bid BOOLEAN NOT NULL,
+    price NUMERIC(20, 0) NOT NULL,
+    original_size NUMERIC(20, 0) NOT NULL,
+    remaining_size NUMERIC(20, 0) NOT NULL,
+    time_in_force SMALLINT NOT NULL,
+    status TEXT NOT NULL,
+    placement_version NUMERIC(20, 0) NOT NULL,
+    last_update_version NUMERIC(20, 0) NOT NULL,
+    PRIMARY KEY (market_id, order_id)
+);
+
+CREATE INDEX orders_owner_open_idx ON orders (owner_address, market_id) WHERE status = 'open';
+CREATE UNIQUE INDEX orders_client_id_idx
+    ON orders (market_id, owner_address, client_order_id)
+    WHERE client_order_id IS NOT NULL AND status = 'open';
+CREATE INDEX orders_book_bids_idx ON orders (market_id, price DESC, order_id) WHERE status = 'open' AND is_bid;
+CREATE INDEX orders_book_asks_idx ON orders (market_id, price ASC, order_id) WHERE status = 'open' AND NOT is_bid;
+
+CREATE TABLE fills (
+    transaction_version NUMERIC(20, 0) NOT NULL,
+    event_index INTEGER NOT NULL,
+    market_id NUMERIC(20, 0) NOT NULL REFERENCES markets(market_id),
+    maker_order_id NUMERIC(39, 0),
+    taker_order_id NUMERIC(39, 0),
+    maker_address TEXT NOT NULL,
+    taker_address TEXT NOT NULL,
+    price NUMERIC(20, 0) NOT NULL,
+    base_amount NUMERIC(20, 0) NOT NULL,
+    quote_amount NUMERIC(20, 0) NOT NULL,
+    fee_amount NUMERIC(20, 0) NOT NULL,
+    block_time TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (transaction_version, event_index)
+);
+
+CREATE INDEX fills_market_time_idx ON fills (market_id, block_time DESC);
+
+CREATE TABLE swaps (
+    transaction_version NUMERIC(20, 0) NOT NULL,
+    event_index INTEGER NOT NULL,
+    market_id NUMERIC(20, 0) NOT NULL REFERENCES markets(market_id),
+    order_id NUMERIC(39, 0) NOT NULL,
+    user_address TEXT NOT NULL,
+    is_buy BOOLEAN NOT NULL,
+    is_exact_out BOOLEAN NOT NULL,
+    amount_in_requested NUMERIC(20, 0) NOT NULL,
+    amount_in_used NUMERIC(20, 0) NOT NULL,
+    amount_out NUMERIC(20, 0) NOT NULL,
+    fee_amount NUMERIC(20, 0) NOT NULL,
+    fill_count INTEGER NOT NULL,
+    block_time TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (transaction_version, event_index)
+);
+
+CREATE INDEX swaps_market_time_idx ON swaps (market_id, block_time DESC);
+CREATE INDEX swaps_user_time_idx ON swaps (user_address, block_time DESC);
+
+CREATE TABLE fees (
+    transaction_version NUMERIC(20, 0) NOT NULL,
+    event_index INTEGER NOT NULL,
+    market_id NUMERIC(20, 0) NOT NULL REFERENCES markets(market_id),
+    asset_address TEXT NOT NULL,
+    amount NUMERIC(20, 0) NOT NULL,
+    taker_address TEXT NOT NULL,
+    maker_address TEXT NOT NULL,
+    block_time TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (transaction_version, event_index)
+);
+
+CREATE TABLE candles_1m (
+    market_id NUMERIC(20, 0) NOT NULL REFERENCES markets(market_id),
+    bucket_start TIMESTAMPTZ NOT NULL,
+    open_price NUMERIC(20, 0) NOT NULL,
+    high_price NUMERIC(20, 0) NOT NULL,
+    low_price NUMERIC(20, 0) NOT NULL,
+    close_price NUMERIC(20, 0) NOT NULL,
+    base_volume NUMERIC(39, 0) NOT NULL,
+    quote_volume NUMERIC(39, 0) NOT NULL,
+    trade_count INTEGER NOT NULL,
+    PRIMARY KEY (market_id, bucket_start)
+);

@@ -1,0 +1,6 @@
+frontend/dist/
+offchain/node_modules/
+offchain/.bot-state.json
+offchain/bot.env
+.localnet/
+.DS_Store

@@ -1,0 +1,14 @@
+[package]
+name = "AptosClobSwap"
+version = "0.1.0"
+
+[addresses]
+aptos_clob_swap = "_"
+aptos_trading = "0x5"
+aptos_experimental = "0x7"
+
+[dependencies]
+AptosFramework = { local = "../framework/aptos-framework" }
+AptosTrading = { local = "../framework/aptos-trading" }
+AptosExperimental = { local = "../framework/aptos-experimental" }
+

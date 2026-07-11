@@ -1,0 +1,20 @@
+{
+  "name": "aptos-clob-swap-offchain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:frontend": "node scripts/build-frontend.js",
+    "bot": "node bot/bot.js",
+    "check:network": "node scripts/check-network-deps.js",
+    "start": "npm run build:frontend && node src/server.js",
+    "test": "node --test && npm run build:frontend"
+  },
+  "dependencies": {
+    "@aptos-labs/ts-sdk": "5.2.1",
+    "@aptos-labs/wallet-adapter-core": "8.5.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

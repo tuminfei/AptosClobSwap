@@ -1,0 +1,86 @@
+# Local Development
+
+The project includes scripts for running a fresh Aptos Localnet, publishing the
+Move package, and starting the API and frontend on port 3000.
+
+## One-command startup
+
+From `aptos-move/aptos-clob-swap`:
+
+```bash
+./scripts/local-dev.sh
+```
+
+The script performs these steps:
+
+1. Uses `target/release/aptos` when available to avoid slow Debug-node cryptographic precomputation, otherwise uses or builds `target/debug/aptos`. Set `APTOS_BIN` to override the selection.
+2. Starts a deterministic Localnet and waits for REST and Faucet readiness.
+3. Verifies the required `0x5` and `0x7` trading ABIs.
+4. Creates and funds a deterministic local-only deployer.
+5. Compiles and runs all Move tests, then publishes the package.
+6. Writes `.localnet/deployment.json` and starts the application on port 3000.
+7. Creates funded maker/taker accounts and starts the live liquidity and random-trade Bot.
+
+The default foreground mode keeps the Bot, application, and Localnet alive and
+stops all three on `Ctrl-C`. To start in detached mode in a regular terminal,
+run:
+
+```bash
+APTOS_LOCAL_DETACH=1 ./scripts/local-dev.sh
+```
+
+Running `local-dev.sh` again is supported: it first stops the existing
+script-managed Bot, application, and Localnet, waits for their ports to close,
+and only then starts the new deployment.
+
+Stop detached services with:
+
+```bash
+./scripts/local-dev-stop.sh
+```
+
+## Individual steps
+
+```bash
+./scripts/localnet-start.sh
+./scripts/localnet-deploy.sh
+```
+
+`localnet-deploy.sh` can be rerun against an already running Localnet. The
+application reads the generated deployment file through `/v1/config`, so the
+frontend automatically uses the local module address and network.
+
+## Endpoints
+
+| Service | URL |
+| --- | --- |
+| Application and frontend | `http://127.0.0.1:3000` |
+| Application health | `http://127.0.0.1:3000/health` |
+| Aptos REST | `http://127.0.0.1:8080/v1` |
+| Aptos Faucet | `http://127.0.0.1:8081` |
+| Localnet readiness | `http://127.0.0.1:8070/` |
+
+## Local Faucet
+
+Connect an Aptos wallet configured for the local network, then open **Faucet**
+in the application header. The panel provides:
+
+- `1 APT` per request from the Localnet Faucet for transaction gas.
+- `100,000 tBASE` in the wallet and another `100,000 tBASE` in the trading vault.
+- `1,000,000 tQUOTE` in the wallet and another `1,000,000 tQUOTE` in the trading vault.
+
+The trading-token claim is one wallet transaction. Market 0 is initialized
+automatically for `tBASE/tQUOTE`, so the deposited vault balance can be used
+immediately for swaps and maker orders. Claims are intentionally unlimited and
+must only be used on Localnet.
+
+The Localnet data, logs, deployment output, and deterministic test key live in
+the ignored `.localnet/` directory. The key is insecure by design and must
+never be used on Devnet, Testnet, or Mainnet.
+
+The Bot log is `.localnet/bot.stdout.log`. Its generated maker/taker credentials
+are local-only and stored in `.localnet/bot.env` with mode `0600`.
+
+By default, a stopped Localnet is reset on startup to avoid stale ledger-time
+failures. Set `APTOS_LOCALNET_FORCE_RESTART=0` to preserve an existing node
+database when deliberately testing restart behavior.

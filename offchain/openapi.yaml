@@ -1,0 +1,426 @@
+openapi: 3.1.0
+info:
+  title: Aptos CLOB Swap Quote API
+  version: 0.1.0
+  description: Read-only order-book depth, recent trades, exact-in, and exact-out buy quote API.
+servers:
+  - url: http://127.0.0.1:3000
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200":
+          description: Service is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: ok
+  /v1/markets/{market_id}/depth:
+    get:
+      operationId: getMarketDepth
+      parameters:
+        - $ref: "#/components/parameters/MarketId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Price-aggregated order-book levels.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Depth"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/markets/{market_id}/status:
+    get:
+      operationId: getMarketStatus
+      parameters:
+        - $ref: "#/components/parameters/MarketId"
+      responses:
+        "200":
+          description: Current on-chain market trading status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketStatus"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/markets/{market_id}/candles:
+    get:
+      operationId: getMarketCandles
+      parameters:
+        - $ref: "#/components/parameters/MarketId"
+        - name: interval
+          in: query
+          schema:
+            type: string
+            enum: [1m, 5m, 10m, 30m, 1h, 1d]
+            default: 5m
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 120
+      responses:
+        "200":
+          description: OHLCV candles aggregated from on-chain swaps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candles"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/markets/{market_id}/quote:
+    get:
+      operationId: getExactInQuote
+      parameters:
+        - $ref: "#/components/parameters/MarketId"
+        - name: side
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [buy, sell]
+        - name: amount_in
+          in: query
+          required: true
+          description: Quote budget for buys; base size for sells.
+          schema:
+            $ref: "#/components/schemas/U64"
+        - name: limit_price
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/U64"
+      responses:
+        "200":
+          description: Deterministic exact-in quote.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/markets/{market_id}/trades:
+    get:
+      operationId: getRecentTrades
+      parameters:
+        - $ref: "#/components/parameters/MarketId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Recent swaps projected from on-chain events, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trades"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/markets/{market_id}/quote/exact-out:
+    get:
+      operationId: getExactOutBuyQuote
+      parameters:
+        - $ref: "#/components/parameters/MarketId"
+        - name: side
+          in: query
+          required: true
+          schema:
+            type: string
+            const: buy
+        - name: amount_out
+          in: query
+          required: true
+          description: Exact base amount requested; must be lot-aligned.
+          schema:
+            $ref: "#/components/schemas/U64"
+        - name: max_amount_in
+          in: query
+          required: true
+          description: Maximum quote input including fees.
+          schema:
+            $ref: "#/components/schemas/U64"
+        - name: limit_price
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/U64"
+      responses:
+        "200":
+          description: Fully fillable exact-out buy quote within the input cap.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExactOutQuote"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    MarketId:
+      name: market_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^(0|[1-9][0-9]*)$"
+  responses:
+    Error:
+      description: Request error.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+  schemas:
+    U64:
+      type: string
+      pattern: "^(0|[1-9][0-9]*)$"
+      description: Unsigned 64-bit integer encoded as a decimal string.
+    Level:
+      type: object
+      required: [price, size]
+      properties:
+        price:
+          $ref: "#/components/schemas/U64"
+        size:
+          $ref: "#/components/schemas/U64"
+    Depth:
+      type: object
+      required: [ledgerVersion, marketId, bids, asks]
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        marketId:
+          $ref: "#/components/schemas/U64"
+        bids:
+          type: array
+          items:
+            $ref: "#/components/schemas/Level"
+        asks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Level"
+    MarketStatus:
+      type: object
+      required: [ledgerVersion, marketId, enabled]
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        marketId:
+          $ref: "#/components/schemas/U64"
+        enabled:
+          type: boolean
+    Candle:
+      type: object
+      required: [startTime, endTime, open, high, low, close, baseVolume, quoteVolume, tradeCount]
+      properties:
+        startTime:
+          $ref: "#/components/schemas/U64"
+        endTime:
+          $ref: "#/components/schemas/U64"
+        open:
+          $ref: "#/components/schemas/U64"
+        high:
+          $ref: "#/components/schemas/U64"
+        low:
+          $ref: "#/components/schemas/U64"
+        close:
+          $ref: "#/components/schemas/U64"
+        baseVolume:
+          $ref: "#/components/schemas/U64"
+        quoteVolume:
+          $ref: "#/components/schemas/U64"
+        tradeCount:
+          type: integer
+          minimum: 1
+    Candles:
+      type: object
+      required: [ledgerVersion, marketId, interval, candles]
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        marketId:
+          $ref: "#/components/schemas/U64"
+        interval:
+          type: string
+          enum: [1m, 5m, 10m, 30m, 1h, 1d]
+        candles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Candle"
+    Trade:
+      type: object
+      required: [version, hash, timestamp, marketId, side, price, baseAmount, quoteAmount, feeAmount]
+      properties:
+        version:
+          $ref: "#/components/schemas/U64"
+        hash:
+          type: string
+        timestamp:
+          $ref: "#/components/schemas/U64"
+        marketId:
+          $ref: "#/components/schemas/U64"
+        side:
+          type: string
+          enum: [buy, sell]
+        price:
+          $ref: "#/components/schemas/U64"
+        baseAmount:
+          $ref: "#/components/schemas/U64"
+        quoteAmount:
+          $ref: "#/components/schemas/U64"
+        feeAmount:
+          $ref: "#/components/schemas/U64"
+    Trades:
+      type: object
+      required: [ledgerVersion, marketId, trades]
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        marketId:
+          $ref: "#/components/schemas/U64"
+        trades:
+          type: array
+          items:
+            $ref: "#/components/schemas/Trade"
+    Fill:
+      type: object
+      required: [price, baseSize, grossQuote, fee]
+      properties:
+        price:
+          $ref: "#/components/schemas/U64"
+        baseSize:
+          $ref: "#/components/schemas/U64"
+        grossQuote:
+          $ref: "#/components/schemas/U64"
+        fee:
+          $ref: "#/components/schemas/U64"
+    Quote:
+      type: object
+      required:
+        - ledgerVersion
+        - mode
+        - marketId
+        - side
+        - amountIn
+        - amountInUsed
+        - amountInUnused
+        - amountOut
+        - feeAmount
+        - limitPrice
+        - worstPrice
+        - fillCount
+        - fills
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        mode:
+          const: exact_in
+        marketId:
+          $ref: "#/components/schemas/U64"
+        side:
+          type: string
+          enum: [buy, sell]
+        amountIn:
+          $ref: "#/components/schemas/U64"
+        amountInUsed:
+          $ref: "#/components/schemas/U64"
+        amountInUnused:
+          $ref: "#/components/schemas/U64"
+        amountOut:
+          $ref: "#/components/schemas/U64"
+        feeAmount:
+          $ref: "#/components/schemas/U64"
+        limitPrice:
+          $ref: "#/components/schemas/U64"
+        worstPrice:
+          $ref: "#/components/schemas/U64"
+        fillCount:
+          type: integer
+          minimum: 1
+        fills:
+          type: array
+          items:
+            $ref: "#/components/schemas/Fill"
+    ExactOutQuote:
+      type: object
+      required:
+        - ledgerVersion
+        - mode
+        - marketId
+        - side
+        - amountOut
+        - maxAmountIn
+        - amountInUsed
+        - amountInUnused
+        - feeAmount
+        - limitPrice
+        - worstPrice
+        - fillCount
+        - fills
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        mode:
+          const: exact_out
+        marketId:
+          $ref: "#/components/schemas/U64"
+        side:
+          const: buy
+        amountOut:
+          $ref: "#/components/schemas/U64"
+        maxAmountIn:
+          $ref: "#/components/schemas/U64"
+        amountInUsed:
+          $ref: "#/components/schemas/U64"
+        amountInUnused:
+          $ref: "#/components/schemas/U64"
+        feeAmount:
+          $ref: "#/components/schemas/U64"
+        limitPrice:
+          $ref: "#/components/schemas/U64"
+        worstPrice:
+          $ref: "#/components/schemas/U64"
+        fillCount:
+          type: integer
+          minimum: 1
+        fills:
+          type: array
+          items:
+            $ref: "#/components/schemas/Fill"

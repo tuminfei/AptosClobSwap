@@ -1,0 +1,21 @@
+{
+  "ledgerVersion": "1",
+  "markets": {
+    "0": {
+      "marketId": "0",
+      "baseAsset": "0xbase",
+      "quoteAsset": "0xquote",
+      "priceScale": "100",
+      "lotSize": "1",
+      "feeBps": "1000",
+      "bids": [
+        { "price": "190", "size": "120" },
+        { "price": "180", "size": "300" }
+      ],
+      "asks": [
+        { "price": "200", "size": "100" },
+        { "price": "210", "size": "250" }
+      ]
+    }
+  }
+}
