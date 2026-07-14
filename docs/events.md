@@ -23,6 +23,14 @@ Emitted by `swap_market_registry` when the administrator pauses or resumes a mar
 | `enabled` | `bool` | `true` when new trading is allowed. |
 | `admin` | `address` | Administrator that changed the status. |
 
+## TokenPublished
+
+Emitted by `token_factory::create_token`, `create_token_and_apt_market`, and the backward-compatible `publish_token` entry with the factory token ID, metadata address, creator, display metadata, decimals, initial supply, and optional APT market ID.
+
+## TokenMinted
+
+Emitted when the original token creator mints additional supply to a recipient. Mint authority is stored under the token metadata object and checked against the publishing account.
+
 ## OrderPlaced
 
 Emitted for user-facing limit-order submissions.

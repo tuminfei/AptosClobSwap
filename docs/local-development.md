@@ -21,6 +21,35 @@ The script performs these steps:
 6. Writes `.localnet/deployment.json` and starts the application on port 3000.
 7. Creates funded maker/taker accounts and starts the live liquidity and random-trade Bot.
 
+## Create additional test markets
+
+With Localnet deployed, run the interactive market creator:
+
+```bash
+aptos-move/aptos-clob-swap/scripts/create-test-market.sh
+```
+
+The script publishes a Fungible Asset and atomically creates its `TOKEN/APT` market. It prompts for token metadata, decimals, initial supply, minimum price increment, minimum order size, and taker fee. The original creator profile retains mint authority.
+
+Atomic creation is the default. Pass `--creation-mode split` to submit token creation and market creation as two transactions; if the second transaction fails, the script prints the token ID that can be retried with `token_factory::create_apt_market`.
+
+Create three markets non-interactively for multi-market testing:
+
+```bash
+aptos-move/aptos-clob-swap/scripts/create-test-market.sh \
+  --no-prompt \
+  --name "Batch Test Token" \
+  --symbol BTT \
+  --decimals 6 \
+  --supply 5000000 \
+  --price-step 0.0001 \
+  --size-step 0.01 \
+  --fee-bps 30 \
+  --count 3
+```
+
+Use `--dry-run` to validate decimal conversion and inspect the generated Aptos CLI commands without submitting transactions.
+
 The default foreground mode keeps the Bot, application, and Localnet alive and
 stops all three on `Ctrl-C`. To start in detached mode in a regular terminal,
 run:

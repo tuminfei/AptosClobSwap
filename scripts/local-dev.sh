@@ -36,6 +36,18 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+echo "Checking offchain dependencies..."
+if ! (cd "$PROJECT_DIR/offchain" && npm ls --depth=0 --silent >/dev/null 2>&1); then
+  echo "Installing offchain dependencies from package-lock.json..."
+  (cd "$PROJECT_DIR/offchain" && npm ci)
+fi
+
+echo "Checking frontend dependencies..."
+if ! (cd "$PROJECT_DIR/frontend" && npm ls --depth=0 --silent >/dev/null 2>&1); then
+  echo "Installing frontend dependencies from package-lock.json..."
+  (cd "$PROJECT_DIR/frontend" && npm ci)
+fi
+
 "$SCRIPT_DIR/localnet-start.sh"
 "$SCRIPT_DIR/localnet-deploy.sh"
 

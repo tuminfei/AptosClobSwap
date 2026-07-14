@@ -95,6 +95,27 @@ module aptos_clob_swap::swap_market_registry {
         );
     }
 
+    public(package) fun create_market_for_published_token(
+        base_asset: Object<Metadata>,
+        quote_asset: Object<Metadata>,
+        price_scale: u64,
+        size_scale: u64,
+        tick_size: u64,
+        lot_size: u64,
+        taker_fee_bps: u64,
+    ): u64 acquires Registry {
+        let id = create_market_unchecked_admin(
+            base_asset,
+            quote_asset,
+            price_scale,
+            size_scale,
+            tick_size,
+            lot_size,
+            taker_fee_bps,
+        );
+        id.value
+    }
+
     fun create_market_internal(
         admin: &signer,
         base_asset: Object<Metadata>,
@@ -105,8 +126,32 @@ module aptos_clob_swap::swap_market_registry {
         lot_size: u64,
         taker_fee_bps: u64,
     ): MarketId acquires Registry {
+        assert!(
+            signer::address_of(admin) == borrow_global<Registry>(@aptos_clob_swap).admin,
+            ENOT_ADMIN,
+        );
+
+        create_market_unchecked_admin(
+            base_asset,
+            quote_asset,
+            price_scale,
+            size_scale,
+            tick_size,
+            lot_size,
+            taker_fee_bps,
+        )
+    }
+
+    fun create_market_unchecked_admin(
+        base_asset: Object<Metadata>,
+        quote_asset: Object<Metadata>,
+        price_scale: u64,
+        size_scale: u64,
+        tick_size: u64,
+        lot_size: u64,
+        taker_fee_bps: u64,
+    ): MarketId acquires Registry {
         let registry = borrow_global_mut<Registry>(@aptos_clob_swap);
-        assert!(signer::address_of(admin) == registry.admin, ENOT_ADMIN);
 
         let base_asset_address = object::object_address(&base_asset);
         let quote_asset_address = object::object_address(&quote_asset);
@@ -205,6 +250,36 @@ module aptos_clob_swap::swap_market_registry {
         let registry = borrow_global<Registry>(@aptos_clob_swap);
         assert!(registry.markets.contains(market_id), EMARKET_NOT_FOUND);
         *registry.markets.borrow(market_id)
+    }
+
+    #[view]
+    public fun market_info(market_id: u64): (
+        address,
+        address,
+        u64,
+        u64,
+        u64,
+        u64,
+        u64,
+        bool,
+        u8,
+        u8,
+    ) acquires Registry {
+        use aptos_framework::fungible_asset;
+
+        let config = market_config(market_id);
+        (
+            object::object_address(&config.base_asset),
+            object::object_address(&config.quote_asset),
+            config.price_scale,
+            config.size_scale,
+            config.tick_size,
+            config.lot_size,
+            config.taker_fee_bps,
+            config.enabled,
+            fungible_asset::decimals(config.base_asset),
+            fungible_asset::decimals(config.quote_asset),
+        )
     }
 
     public fun market_id_value(id: MarketId): u64 {

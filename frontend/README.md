@@ -1,30 +1,57 @@
 # Frontend
 
-The frontend is a framework-free operational interface served by the off-chain Node service. It uses the official Aptos Wallet Adapter Core without introducing React.
+The frontend is a standalone React 19, TypeScript, and Vite trading application. TanStack Query owns independently refreshed server state, the Aptos React Wallet Adapter owns extension-wallet state, and the Aptos TypeScript SDK powers the isolated Web Wallet test mode.
+
+## Development
+
+Install and validate the frontend from `aptos-move/aptos-clob-swap`:
 
 ```bash
-cd aptos-move/aptos-clob-swap/offchain
-npm ci
-npm start
+npm ci --prefix frontend
+npm --prefix frontend run check
+npm --prefix frontend run build
 ```
 
-Open `http://127.0.0.1:3000/`.
+For hot reload, start the configured API on port 3000 first:
 
-Available workflows:
+```bash
+DEPLOYMENT_CONFIG="$(pwd)/.devnet/deployment.json" node offchain/src/server.js
+```
 
-- Exact-in buy and sell quotes against live depth snapshots.
-- Atomic exact-out buys with full-fill and maximum-input enforcement.
-- IOC swap transaction submission.
-- POST_ONLY or GTC maker orders with client order IDs.
-- Cancellation by client order ID.
-- Responsive order-book depth.
-- On-chain market Open/Paused status with trading controls that fail closed when paused.
-- Average and worst execution prices in quote previews.
-- Live OHLC price, closing-trade fluctuation curve, and base-volume chart with 1-minute, 5-minute, 10-minute, 30-minute, hourly, and daily intervals.
-- AIP-62 wallet discovery, selection, connection restore, account/network updates, and disconnect.
+Then start Vite and open `http://127.0.0.1:5173`:
 
-Use Settings to configure the published module address, quote API origin, and wallet network. Changing the network reloads the adapter so AptosConnect and extension wallets receive the new configuration.
+```bash
+npm --prefix frontend run dev
+```
 
-The browser bundle is generated in `frontend/dist/` by `npm run build:frontend`; both `npm start` and `npm test` build it automatically. The integration pins `@aptos-labs/wallet-adapter-core` 8.5.1 and its compatible `@aptos-labs/ts-sdk` 5.2.1 peer.
+Vite proxies `/v1` and `/health` to `http://127.0.0.1:3000`. The normal Localnet and Devnet scripts build `frontend/dist/` and serve it from the Node service at `http://127.0.0.1:3000`.
 
-`npm audit` currently reports a moderate `uuid` advisory through the adapter's AptosConnect transport. The affected namespace UUID buffer APIs are not called by this application, but the upstream dependency should be updated before a production release. Do not use the suggested Wallet Adapter downgrade without a compatibility review.
+## Current Workflows
+
+- Dynamic market discovery and search with precision-aware token formatting.
+- Exact-in buy/sell and exact-out buy quotes and IOC submission.
+- GTC and POST_ONLY maker orders with collateral previews and precision alignment.
+- `My orders` display, optimistic insertion, and direct cancellation.
+- Dynamic Trading Vault assets with deposit, withdrawal to the active signer, and available/reserved/total balances.
+- Market depth, recent trades, and KLineChart OHLCV candles with independent background updates.
+- Precision-aware Fungible Asset publication. Optional APT market creation is deliberately split into two wallet confirmations so step 2 can be retried without republishing the token.
+- Extension Wallet and isolated browser Web Wallet transaction modes.
+
+## Transaction Modes
+
+**Extension Wallet** sends only the AIP-62 entry-function payload to a compatible wallet. The extension controls transaction construction, gas, simulation/preview, signing, and submission; the DApp cannot request `skipSimulation`.
+
+**Web Wallet** is activated explicitly in Settings and uses the official Aptos TypeScript SDK with its own RPC URL, optional Bearer key, and Ed25519 private key. Simulation transport failures can fall back to a freshly rebuilt transaction with a preset gas ceiling. Move simulation failures do not sign or submit.
+
+Web Wallet credentials are stored unencrypted in this origin's `localStorage`. This mode is for disposable Localnet/Devnet accounts only. Never import a production or valuable private key.
+
+## Main Dependencies
+
+- `react` / `react-dom` 19.2.7
+- `@tanstack/react-query` 5.101.2
+- `@aptos-labs/wallet-adapter-react` 8.3.3
+- `@aptos-labs/ts-sdk` 5.2.1
+- `klinecharts` 9.8.12
+- `vite` 8.1.4 and TypeScript 7.0.2
+
+The current dependency tree contains moderate advisories through AptosConnect and `uuid`. Review upstream wallet-adapter fixes before production deployment rather than applying npm's incompatible major-version downgrade automatically.

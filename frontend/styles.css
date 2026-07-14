@@ -20,6 +20,10 @@
 [hidden] { display: none !important; }
 html { background: #0d1010; }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: #0d1010; }
+.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+.empty-state { min-height: calc(100vh - 100px); display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; text-align: center; background: radial-gradient(circle at 50% 30%, rgba(52, 214, 160, 0.08), transparent 38%); }
+.empty-state strong { font-size: 24px; }
+.empty-state span { max-width: 460px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 button, input, select { font: inherit; letter-spacing: 0; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 15px; font-weight: 650; }
@@ -66,8 +70,8 @@ h2 { font-size: 13px; font-weight: 650; }
 .ticker-pair > div { min-width: 0; display: grid; gap: 4px; }
 .ticker-pair strong { overflow-wrap: anywhere; font-size: 14px; }
 .ticker-pair > div span { color: var(--muted); font-size: 10px; }
-.ticker-pair #market-state { padding: 3px 6px; border: 1px solid #245d49; color: var(--green); font-size: 9px; font-weight: 700; text-transform: uppercase; }
-.ticker-pair #market-state.paused { border-color: #6b3540; color: var(--red); }
+.ticker-pair > span:last-child { padding: 3px 6px; border: 1px solid #245d49; color: var(--green); font-size: 9px; font-weight: 700; text-transform: uppercase; }
+.ticker-pair > span:last-child.paused { border-color: #6b3540; color: var(--red); }
 .asset-stack { width: 36px; display: flex; flex: none; }
 .asset-stack i { width: 24px; height: 24px; border: 1px solid #cbd2d2; border-radius: 50%; display: grid; place-items: center; background: #e8ecec; color: #121515; font-size: 10px; font-style: normal; font-weight: 800; }
 .asset-stack i + i { margin-left: -9px; background: #bcc7c8; }
@@ -109,25 +113,32 @@ h2 { font-size: 13px; font-weight: 650; }
 
 .terminal-main { min-width: 0; border-right: 1px solid var(--line); display: grid; grid-template-rows: minmax(430px, 1fr) 280px; }
 .market-chart { min-width: 0; border-bottom: 1px solid var(--line); display: grid; grid-template-rows: 48px minmax(0, 1fr); background: #101414; }
+.chart-loading { place-items: center; color: var(--muted); font-size: 11px; }
 .chart-header { height: 48px; padding: 0 12px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .chart-title { min-width: 0; display: flex; align-items: center; gap: 14px; }
 .chart-legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; white-space: nowrap; }
 .chart-legend i { width: 16px; height: 2px; background: var(--gold); display: block; }
+.chart-latest { height: 28px; padding: 0 10px; border: 1px solid var(--line); background: transparent; color: var(--gold); cursor: pointer; font-size: 9px; text-transform: uppercase; }
+.chart-latest:hover { border-color: var(--gold); background: #1c211d; }
 .timeframe-tabs { height: 30px; display: grid; grid-template-columns: repeat(6, minmax(34px, 1fr)); }
 .timeframe-tabs button { min-width: 34px; padding: 0 8px; border: 0; border-right: 1px solid var(--line-soft); background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; }
 .timeframe-tabs button:last-child { border-right: 0; }
 .timeframe-tabs button.active { background: #223039; color: #69b9ff; box-shadow: inset 0 -2px #69b9ff; }
 .chart-stage { position: relative; width: 100%; height: 100%; min-height: 380px; overflow: hidden; }
-#market-chart-canvas { width: 100%; height: 100%; display: block; }
+.market-kline-chart { width: 100%; height: 100%; min-height: 0; }
 .chart-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 11px; pointer-events: none; }
-.chart-tooltip { position: absolute; top: 8px; min-width: 142px; padding: 8px 9px; border: 1px solid var(--line); background: rgba(16, 20, 20, 0.96); color: #fff; font-size: 10px; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2; }
-.chart-tooltip strong, .chart-tooltip span { display: block; }
-.chart-tooltip span { margin-top: 3px; color: var(--muted); }
+.panel-sync { position: absolute; top: 10px; right: 12px; z-index: 2; padding: 3px 6px; border: 1px solid var(--line); background: rgba(16, 20, 20, 0.88); color: var(--gold); font-size: 8px; text-transform: uppercase; letter-spacing: 0.08em; }
+.refreshing { animation: refresh-spin 900ms linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
 
-.recent-trades { min-width: 0; display: grid; grid-template-rows: 44px 30px minmax(0, 1fr); background: #111515; }
+.recent-trades { min-width: 0; display: grid; grid-template-rows: 44px minmax(0, 1fr); background: #111515; }
 .recent-trades-heading { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.recent-trades-heading h2 { height: 44px; padding: 0 4px; border-bottom: 2px solid #f4f6f4; display: flex; align-items: center; }
 .recent-trades-heading span { color: var(--muted); font-size: 10px; }
+.activity-tabs { height: 44px; display: flex; gap: 18px; }
+.activity-tabs button { height: 44px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 700; }
+.activity-tabs button.active { border-bottom-color: #f4f6f4; color: #f4f6f4; }
+.activity-panel { min-height: 0; display: grid; grid-template-rows: 30px minmax(0, 1fr); }
+.activity-panel[hidden] { display: none; }
 .trade-columns, .trade-row { padding: 0 12px; display: grid; grid-template-columns: minmax(88px, 1.1fr) minmax(50px, 0.65fr) minmax(72px, 1fr) minmax(86px, 1fr); align-items: center; }
 .trade-columns { height: 30px; color: var(--muted); font-size: 9px; text-transform: uppercase; }
 .trade-columns span:nth-child(n+3), .trade-row span:nth-child(n+3) { text-align: right; }
@@ -136,6 +147,19 @@ h2 { font-size: 13px; font-weight: 650; }
 .trade-row .buy { color: var(--green); }
 .trade-row .sell { color: var(--red); }
 .trade-empty { padding: 18px 0; color: var(--muted); font-size: 11px; text-align: center; }
+.order-columns, .order-row { padding: 0 12px; display: grid; grid-template-columns: 58px minmax(72px, 0.8fr) minmax(80px, 0.9fr) minmax(110px, 1.3fr) 74px; align-items: center; gap: 8px; }
+.order-columns { height: 30px; color: var(--muted); font-size: 9px; text-transform: uppercase; }
+.order-columns span:nth-child(2), .order-columns span:nth-child(3), .order-row > span:nth-child(2), .order-row > span:nth-child(3) { text-align: right; }
+.order-list { min-height: 40px; overflow: auto; }
+.order-row { min-height: 38px; border-top: 1px solid var(--line-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
+.order-side { font-weight: 750; text-transform: uppercase; }
+.order-side.bid { color: var(--green); }
+.order-side.ask { color: var(--red); }
+.order-client-id { min-width: 0; overflow: hidden; color: #c4cfca; text-overflow: ellipsis; white-space: nowrap; }
+.order-row.local-order .order-client-id::after { content: " syncing"; margin-left: 5px; color: var(--gold); font-size: 8px; text-transform: uppercase; }
+.order-cancel { min-height: 26px; padding: 0 8px; border: 1px solid #80404c; border-radius: 3px; background: #21171a; color: #ff9bad; cursor: pointer; font-size: 9px; }
+.order-cancel:hover { border-color: var(--red); background: #2d1b20; }
+.order-cancel:disabled { cursor: wait; opacity: 0.5; }
 
 .depth-panel { min-width: 0; border-right: 1px solid var(--line); background: #111515; }
 .depth-header { height: 50px; padding: 0 12px; justify-content: space-between; border-bottom: 1px solid var(--line); }
@@ -177,21 +201,79 @@ h2 { font-size: 13px; font-weight: 650; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > span, .compact-field > span { color: var(--muted); font-size: 10px; }
+.field > span small { margin-left: 4px; color: var(--gold); font-size: 9px; }
 .field input, .field select, .compact-field input { width: 100%; height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: 3px; outline: none; background: var(--surface-raised); color: #fff; font-variant-numeric: tabular-nums; }
 .field input:focus, .field select:focus, .compact-field input:focus { border-color: var(--focus); }
+.field input:disabled { opacity: 0.48; cursor: not-allowed; }
+.swap-route { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #101414; }
+.swap-route-heading { min-height: 34px; padding: 0 10px; border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.swap-route-heading span { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; }
+.swap-route-heading strong { color: #dfe7e3; font-size: 10px; overflow-wrap: anywhere; text-align: right; }
+.swap-route-asset { min-height: 68px; padding: 10px; display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(92px, auto); align-items: center; gap: 9px; }
+.swap-route-asset.sell-asset { background: linear-gradient(90deg, rgba(255, 100, 124, 0.08), transparent 70%); }
+.swap-route-asset.buy-asset { background: linear-gradient(90deg, rgba(52, 214, 160, 0.1), transparent 75%); }
+.asset-token-mark { width: 32px; height: 32px; border: 1px solid #65404a; border-radius: 50%; display: grid; place-items: center; background: #251a1d; color: #ff9bad; font-size: 9px; font-weight: 800; }
+.buy-asset .asset-token-mark { border-color: #25624d; background: #14251f; color: var(--green); }
+.route-identity { min-width: 0; display: grid; gap: 2px; }
+.route-identity > span, .route-value > span { color: var(--muted); font-size: 8px; text-transform: uppercase; letter-spacing: 0.06em; }
+.route-identity strong { overflow-wrap: anywhere; font-size: 13px; }
+.route-identity small { color: #66716d; font-size: 8px; overflow-wrap: anywhere; }
+.route-value { min-width: 0; display: grid; justify-items: end; gap: 4px; text-align: right; }
+.route-value strong { max-width: 132px; color: #ffc1cc; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.route-value.receive-value strong { color: var(--green); font-size: 16px; }
+.route-value small { max-width: 154px; color: #71807a; font-size: 7px; line-height: 1.35; overflow-wrap: anywhere; }
+.route-value small.loading { color: var(--gold); }
+.route-value small.error { color: #ff899d; }
+.route-value small.ready { color: #66cba8; }
+.swap-route-divider { position: relative; height: 1px; margin: 0 10px; background: var(--line); }
+.swap-route-divider span { position: absolute; top: 50%; left: 16px; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; display: grid; place-items: center; transform: translateY(-50%); background: #1a2020; color: var(--green); font-size: 11px; }
+.maker-collateral { margin-top: 2px; }
+.maker-vault-summary { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); background: #101414; }
+.maker-vault-summary > div { min-width: 0; min-height: 50px; padding: 9px 10px; display: grid; gap: 4px; }
+.maker-vault-summary > div + div { border-left: 1px solid var(--line); }
+.maker-vault-summary span { color: var(--muted); font-size: 8px; text-transform: uppercase; letter-spacing: 0.06em; }
+.maker-vault-summary strong { color: #e0e8e4; font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.maker-vault-summary > div:last-child strong { color: var(--gold); }
+.maker-balance-hint { margin-top: -4px; padding: 9px 10px; border-left: 2px solid var(--green); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; background: #111817; color: #82908b; font-size: 8px; line-height: 1.45; }
+.maker-balance-hint.loading { border-left-color: var(--gold); color: #c7b66d; }
+.maker-balance-hint.error { border-left-color: var(--red); color: #ff9bad; }
+.maker-balance-hint.ready { border-left-color: var(--green); color: #74cbae; }
+.maker-balance-hint .precision-action { min-height: 26px; white-space: nowrap; }
 .quote-summary { margin-top: 2px; border: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; }
 .quote-summary div { min-height: 48px; padding: 8px 9px; display: grid; gap: 3px; }
 .quote-summary div:nth-child(odd) { border-right: 1px solid var(--line); }
 .quote-summary div:nth-child(-n+4) { border-bottom: 1px solid var(--line); }
 .quote-summary span { color: var(--muted); font-size: 9px; }
-.quote-summary strong { font-size: 11px; overflow-wrap: anywhere; }
+.quote-summary strong { font-size: 11px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .submit-button { width: 100%; margin-top: 2px; }
+.swap-action-hint { min-height: 26px; margin: -3px 0 0; padding: 7px 9px; border-left: 2px solid var(--line); color: var(--muted); background: #101414; font-size: 8px; line-height: 1.45; }
+.swap-action-hint.loading { border-left-color: var(--gold); color: #c7b66d; }
+.swap-action-hint.error { border-left-color: var(--red); color: #ff9bad; }
+.swap-action-hint.ready { border-left-color: var(--green); color: #74cbae; }
 .maker-options { justify-content: space-between; gap: 10px; min-height: 48px; }
 .check-control { display: flex; align-items: center; gap: 7px; color: #dfe4e2; font-size: 10px; }
 .check-control input { accent-color: var(--green); }
+.settings-check { min-height: 24px; }
+.web-wallet-toggle { min-height: 58px; padding: 10px 12px; border: 1px solid var(--line); background: var(--surface-raised); }
+.web-wallet-toggle > span { display: grid; gap: 4px; }
+.web-wallet-toggle strong { color: #fff; font-size: 11px; }
+.web-wallet-toggle small { color: var(--muted); font-size: 9px; }
+.web-wallet-settings { padding: 14px; border: 1px solid #66552b; display: grid; gap: 12px; background: #191812; }
+.security-warning { padding: 10px; border-left: 3px solid var(--gold); display: grid; gap: 5px; background: #242116; }
+.security-warning strong { color: #f1d27e; font-size: 11px; text-transform: uppercase; }
+.security-warning span { color: #c7bd9d; font-size: 10px; line-height: 1.45; }
+.web-wallet-identity { padding: 10px; border: 1px solid var(--line); display: grid; gap: 5px; background: var(--surface); }
+.web-wallet-identity span { color: var(--muted); font-size: 9px; text-transform: uppercase; }
+.web-wallet-identity strong { color: var(--green); font-size: 10px; overflow-wrap: anywhere; }
+.wallet-button.web-wallet-active { border-color: var(--gold); background: #b9943f; color: #130f05; }
 .compact-field { display: grid; grid-template-columns: auto 66px; align-items: center; gap: 7px; }
 .compact-field input { height: 34px; }
 .cancel-strip { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.precision-action { min-height: 30px; padding: 0; border: 0; background: transparent; color: var(--gold); cursor: pointer; font-size: 10px; text-align: left; }
+.precision-note { margin: -4px 0 0; color: var(--gold); font-size: 10px; }
+.precision-action:hover { color: #ffe18a; }
+.launch-market-control { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); background: var(--surface-raised); }
+.launch-market-fields { display: grid; gap: 11px; }
 
 .status-bar { height: 36px; padding: 0 18px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; background: #111515; color: var(--muted); font-size: 10px; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
@@ -199,6 +281,8 @@ h2 { font-size: 13px; font-weight: 650; }
 .status-dot.error { background: var(--red); }
 
 dialog { width: min(500px, calc(100% - 28px)); max-height: calc(100vh - 28px); padding: 0; border: 1px solid var(--line); border-radius: 5px; overflow: auto; background: var(--surface); color: #fff; }
+.launch-dialog { width: min(760px, calc(100% - 28px)); }
+.vault-dialog { width: min(620px, calc(100% - 28px)); }
 dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
 .dialog-heading { justify-content: space-between; }
@@ -218,6 +302,27 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
 .wallet-option strong, .wallet-option span { min-width: 0; overflow-wrap: anywhere; }
 .wallet-option span { color: var(--muted); font-size: 11px; }
 .wallet-empty { padding: 14px; border: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: center; }
+
+.vault-tabs { width: 100%; height: 42px; }
+.vault-balance-summary { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); background: #101414; }
+.vault-balance-summary > div { min-width: 0; min-height: 76px; padding: 12px; display: grid; align-content: center; gap: 8px; }
+.vault-balance-summary > div + div { border-left: 1px solid var(--line); }
+.vault-balance-summary span { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; }
+.vault-balance-summary strong { color: var(--green); font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.vault-balance-summary > div:nth-child(2) strong { color: var(--gold); }
+.vault-balance-summary > div:nth-child(3) strong { color: #f3f6f4; }
+.vault-balance-summary strong small { margin-left: 5px; color: var(--muted); font-size: 9px; font-weight: 600; }
+.vault-sync { position: absolute; top: 6px; right: 7px; color: var(--gold) !important; font-size: 7px !important; }
+.vault-destination { padding: 11px 12px; border-left: 2px solid var(--green); display: grid; gap: 5px; background: #111817; }
+.vault-destination span { color: var(--muted); font-size: 9px; text-transform: uppercase; }
+.vault-destination strong { color: #cce9de; font-size: 10px; overflow-wrap: anywhere; }
+.amount-with-action { display: grid; grid-template-columns: minmax(0, 1fr) 58px; }
+.amount-with-action input { border-radius: 3px 0 0 3px; }
+.amount-with-action button { border: 1px solid var(--line); border-left: 0; border-radius: 0 3px 3px 0; background: #17231f; color: var(--green); cursor: pointer; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.amount-with-action button:hover { background: #20332c; }
+.amount-with-action button:disabled { cursor: not-allowed; opacity: 0.45; }
+.withdraw-button { border-color: #38745f; background: #18362c; color: #83e4bf; font-weight: 750; }
+.withdraw-button:hover { border-color: var(--green); background: #20493b; }
 
 .faucet-account { padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; gap: 5px; }
 .faucet-account span, .faucet-balances small { color: var(--muted); font-size: 11px; }
@@ -268,7 +373,7 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
   .header-actions { display: grid; grid-template-columns: 1fr 1fr; justify-content: stretch; }
   .network-badge { justify-content: center; }
   .market-control { grid-column: 1 / -1; justify-content: space-between; }
-  #wallet-button { grid-column: 1 / -1; }
+  .wallet-button { grid-column: 1 / -1; }
   .button { padding: 0 10px; }
   .market-ticker { grid-template-columns: 180px repeat(5, 92px); }
   .ticker-stat { padding: 0 10px; }
@@ -278,13 +383,19 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
   .timeframe-tabs { width: 100%; }
   .chart-stage { height: 300px; }
   .trade-columns, .trade-row { grid-template-columns: minmax(78px, 1.1fr) 46px 62px 80px; padding: 0 9px; }
+  .recent-trades-heading { padding: 0 9px; }
+  .activity-tabs { gap: 10px; }
+  .order-columns, .order-row { min-width: 500px; padding: 0 9px; }
   .exchange-panel { min-height: 0; }
   .tab-view { padding: 12px; }
   .field-grid { grid-template-columns: 1fr; }
   .quote-summary { grid-template-columns: 1fr 1fr; }
+  .maker-balance-hint { grid-template-columns: 1fr; }
   .maker-options { align-items: flex-start; flex-direction: column; }
   .cancel-strip { grid-template-columns: 1fr; }
   .faucet-balances, .faucet-actions { grid-template-columns: 1fr; }
+  .vault-balance-summary { grid-template-columns: 1fr; }
+  .vault-balance-summary > div + div { border-left: 0; border-top: 1px solid var(--line); }
   .faucet-balances div { border-right: 0; border-bottom: 1px solid var(--line); }
   .faucet-balances div:last-child { border-bottom: 0; }
 }

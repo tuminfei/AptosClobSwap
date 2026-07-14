@@ -57,17 +57,29 @@ module aptos_clob_swap::swap_router {
         let admin_address = signer::address_of(admin);
         let state = borrow_global<RouterState>(@aptos_clob_swap);
         assert!(admin_address == state.admin, ENOT_ADMIN);
+        initialize_market_internal(admin, market_id);
+    }
+
+    public(package) fun initialize_published_market(
+        creator: &signer,
+        market_id: u64,
+    ) acquires RouterState {
+        initialize_market_internal(creator, market_id);
+    }
+
+    fun initialize_market_internal(creator: &signer, market_id: u64) acquires RouterState {
+        let state = borrow_global<RouterState>(@aptos_clob_swap);
         assert!(swap_market_registry::market_exists(market_id), EMARKET_NOT_FOUND);
         assert!(!state.markets.contains(market_id), EMARKET_ALREADY_INITIALIZED);
 
         let seed = copy MARKET_SEED_PREFIX;
         vector::append(&mut seed, bcs::to_bytes(&market_id));
-        let constructor_ref = &object::create_named_object(admin, seed);
+        let constructor_ref = &object::create_named_object(creator, seed);
         let market_address = object::address_from_constructor_ref(constructor_ref);
         let market_signer = object::generate_signer(constructor_ref);
         object::set_untransferable(constructor_ref);
         let market = market_types::new_market(
-            admin,
+            creator,
             &market_signer,
             market_types::new_market_config(false, true, 0, false, 0),
         );
@@ -578,7 +590,7 @@ module aptos_clob_swap::swap_router {
     }
 
     #[test_only]
-    fun initialize_for_test(publisher: &signer, aptos_framework: &signer) {
+    public(package) fun initialize_for_test(publisher: &signer, aptos_framework: &signer) {
         use aptos_framework::timestamp;
 
         timestamp::set_time_has_started_for_testing(aptos_framework);

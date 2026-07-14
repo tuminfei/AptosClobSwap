@@ -29,6 +29,25 @@ function orderEvent(version, orderId, { isBid, price, remaining, status = "OPEN"
   };
 }
 
+function placedOrderEvent(version, orderId, { clientOrderId, isBid, price, remaining, owner = "0xa11ce" }) {
+  const transaction = orderEvent(version, orderId, { isBid, price, remaining });
+  transaction.events.push({
+    type: `${moduleAddress}::swap_events::OrderPlaced`,
+    data: {
+      market_id: "0",
+      order_id: orderId,
+      owner,
+      is_bid: isBid,
+      price: String(price),
+      original_size: String(remaining),
+      remaining_size: String(remaining),
+      client_order_id: { vec: clientOrderId ? [clientOrderId] : [] },
+      cancelled: false,
+    },
+  });
+  return transaction;
+}
+
 test("projects current aggregated depth from order events", () => {
   const projection = new ChainProjection({
     moduleAddress,
@@ -76,7 +95,145 @@ test("projects recent swaps with an average execution price", () => {
     }],
   }]);
 
-  assert.equal(projection.trades[0].side, "buy");
-  assert.equal(projection.trades[0].price, "210");
-  assert.equal(projection.trades[0].baseAmount, "10");
+  const trade = projection.currentSnapshot().trades["0"][0];
+  assert.equal(trade.side, "buy");
+  assert.equal(trade.price, "210");
+  assert.equal(trade.baseAmount, "10");
+});
+
+test("projects open user orders with client IDs and live remaining size", () => {
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "http://localhost:8080/v1",
+    market: { id: "0", engineAddress: marketAddress, priceScale: "100", lotSize: "10", feeBps: "30" },
+  });
+  projection.applyTransactions([
+    placedOrderEvent(1, "7", {
+      clientOrderId: "maker-quote-7",
+      isBid: false,
+      price: 210,
+      remaining: 100,
+    }),
+    orderEvent(2, "7", { isBid: false, price: 210, remaining: 60 }),
+  ]);
+
+  assert.deepEqual(projection.currentSnapshot().orders["0"], [{
+    orderId: "7",
+    owner: "0xa11ce",
+    isBid: false,
+    price: "210",
+    originalSize: "100",
+    size: "60",
+    clientOrderId: "maker-quote-7",
+    version: "2",
+    hash: "0x1",
+    timestamp: "1000000",
+  }]);
+});
+
+test("keeps order books isolated across dynamic markets", () => {
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "http://localhost:8080/v1",
+    markets: [
+      { id: "0", engineAddress: marketAddress, priceScale: "100", lotSize: "10", feeBps: "30" },
+      { id: "1", engineAddress: "0xfeed", priceScale: "1000", lotSize: "1", feeBps: "30" },
+    ],
+  });
+  const second = orderEvent(2, "2", { isBid: false, price: 500, remaining: 25 });
+  second.events[0].data.market = "0xfeed";
+  second.events[0].data.parent = "0xa11ce";
+  projection.applyTransactions([
+    orderEvent(1, "1", { isBid: true, price: 190, remaining: 100 }),
+    second,
+  ]);
+
+  const snapshot = projection.currentSnapshot();
+  assert.equal(snapshot.markets["0"].bids.length, 1);
+  assert.equal(snapshot.markets["0"].asks.length, 0);
+  assert.equal(snapshot.markets["1"].bids.length, 0);
+  assert.equal(snapshot.markets["1"].asks.length, 1);
+});
+
+test("does not scan transactions when no markets exist", async () => {
+  const requests = [];
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "http://localhost:8080/v1",
+    markets: [],
+    ledgerVersion: "10",
+  }, async (url) => {
+    requests.push(url);
+    return new Response(JSON.stringify({ ledger_version: "50000" }), { status: 200 });
+  });
+
+  await projection.sync();
+  assert.deepEqual(requests, ["http://localhost:8080/v1"]);
+  assert.equal(projection.ledgerVersion, "50000");
+});
+
+test("bounds initial transaction history and sends the configured API key", async () => {
+  const requests = [];
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "http://localhost:8080/v1",
+    markets: [{ id: "0", engineAddress: marketAddress }],
+    ledgerVersion: "1",
+    historyLimit: "100",
+    apiKey: "test-key",
+  }, async (url, options) => {
+    requests.push({ url, options });
+    if (url.endsWith("/v1")) {
+      return new Response(JSON.stringify({ ledger_version: "50000" }), { status: 200 });
+    }
+    return new Response("[]", { status: 200 });
+  });
+
+  await projection.sync();
+  assert.equal(requests[1].url, "http://localhost:8080/v1/transactions?start=49901&limit=100");
+  assert.equal(requests[0].options.headers.authorization, "Bearer test-key");
+});
+
+test("does not skip unprocessed transactions after the initial sync", async () => {
+  const transactionRequests = [];
+  let ledgerRequest = 0;
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "http://localhost:8080/v1",
+    markets: [{ id: "0", engineAddress: marketAddress }],
+    ledgerVersion: "100",
+    historyLimit: "100",
+  }, async (url) => {
+    if (url.endsWith("/v1")) {
+      ledgerRequest += 1;
+      return new Response(JSON.stringify({ ledger_version: ledgerRequest === 1 ? "200" : "5000" }), { status: 200 });
+    }
+    transactionRequests.push(url);
+    if (transactionRequests.length === 1) {
+      return new Response(JSON.stringify(Array.from({ length: 100 }, (_, index) => ({
+        type: "block_metadata_transaction",
+        version: String(index + 101),
+      }))), { status: 200 });
+    }
+    return new Response("[]", { status: 200 });
+  });
+
+  await projection.sync();
+  await projection.sync();
+  assert.equal(transactionRequests[1], "http://localhost:8080/v1/transactions?start=201&limit=100");
+});
+
+test("returns the current snapshot while a slow chain sync continues", async () => {
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "http://localhost:8080/v1",
+    markets: [{ id: "0", engineAddress: marketAddress }],
+  }, async () => new Promise((resolve) => {
+    setTimeout(() => resolve(new Response(JSON.stringify({ ledger_version: "500" }), { status: 200 })), 50);
+  }));
+
+  const startedAt = Date.now();
+  const snapshot = await projection.snapshot(5);
+  assert.ok(Date.now() - startedAt < 40);
+  assert.deepEqual(snapshot.orders["0"], []);
 });

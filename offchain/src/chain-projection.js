@@ -1,12 +1,25 @@
 const ORDER_EVENT_TYPE = "0x7::market_types::OrderEvent";
+const ORDER_PLACED_EVENT_SUFFIX = "::swap_events::OrderPlaced";
+const ORDER_CANCELLED_EVENT_SUFFIX = "::swap_events::OrderCancelled";
+const ORDER_CANCELLED_BY_CLIENT_ID_EVENT_SUFFIX = "::swap_events::OrderCancelledByClientId";
 const SWAP_EVENT_SUFFIX = "::swap_events::SwapExecuted";
+const DEFAULT_HISTORY_LIMIT = 1_000n;
 
 function normalizeAddress(value) {
-  return String(value ?? "").toLowerCase();
+  const address = String(value ?? "").toLowerCase();
+  if (!/^0x[0-9a-f]+$/.test(address)) return address;
+  return `0x${address.slice(2).replace(/^0+/, "") || "0"}`;
 }
 
 function statusName(status) {
   return typeof status === "object" ? status?.__variant__ : status;
+}
+
+function optionValue(option) {
+  if (option == null) return null;
+  if (typeof option === "string") return option;
+  const values = option.vec ?? option.value?.vec ?? option.value;
+  return Array.isArray(values) && values.length > 0 ? String(values[0]) : null;
 }
 
 function aggregateLevels(orders, isBid) {
@@ -55,33 +68,46 @@ export class ChainProjection {
   constructor(deployment, fetcher = fetch) {
     this.deployment = deployment;
     this.fetcher = fetcher;
-    this.orders = new Map();
-    this.trades = [];
+    this.ordersByMarket = new Map();
+    this.tradesByMarket = new Map();
     this.ledgerVersion = String(deployment.ledgerVersion ?? "0");
     this.nextVersion = deployment.ledgerVersion == null
       ? null
       : BigInt(deployment.ledgerVersion) + 1n;
+    this.hasSynced = false;
     this.syncPromise = null;
+    const configuredHistoryLimit = BigInt(deployment.historyLimit ?? DEFAULT_HISTORY_LIMIT);
+    this.historyLimit = configuredHistoryLimit > 0n ? configuredHistoryLimit : DEFAULT_HISTORY_LIMIT;
+    this.updateMarkets(deployment.markets ?? (deployment.market ? [deployment.market] : []));
+  }
+
+  updateMarkets(markets) {
+    this.markets = markets.map((market) => ({ ...market, id: String(market.id ?? market.marketId) }));
+    for (const market of this.markets) {
+      if (!this.ordersByMarket.has(market.id)) this.ordersByMarket.set(market.id, new Map());
+      if (!this.tradesByMarket.has(market.id)) this.tradesByMarket.set(market.id, []);
+    }
   }
 
   applyTransactions(transactions) {
     const moduleAddress = normalizeAddress(this.deployment.moduleAddress);
-    const marketAddress = normalizeAddress(this.deployment.market?.engineAddress);
-    const marketId = String(this.deployment.market?.id ?? "0");
-    const priceScale = String(this.deployment.market?.priceScale ?? "100");
+    const marketByAddress = new Map(this.markets.map((market) => [normalizeAddress(market.engineAddress), market]));
+    const marketById = new Map(this.markets.map((market) => [market.id, market]));
 
     for (const transaction of transactions) {
       if (transaction.type !== "user_transaction" || !transaction.success) continue;
       for (const event of transaction.events ?? []) {
         if (event.type === ORDER_EVENT_TYPE) {
           const data = event.data ?? {};
-          if (normalizeAddress(data.parent) !== moduleAddress) continue;
-          if (marketAddress && normalizeAddress(data.market) !== marketAddress) continue;
+          const market = marketByAddress.get(normalizeAddress(data.market));
+          if (!market) continue;
+          const orders = this.ordersByMarket.get(market.id);
           const orderId = String(data.order_id);
           const remaining = BigInt(data.remaining_size ?? 0);
           const status = statusName(data.status);
           if (!data.is_taker && remaining > 0n && !["CANCELLED", "REJECTED"].includes(status)) {
-            this.orders.set(orderId, {
+            orders.set(orderId, {
+              ...orders.get(orderId),
               orderId,
               owner: data.user,
               isBid: Boolean(data.is_bid),
@@ -90,32 +116,92 @@ export class ChainProjection {
               version: String(transaction.version),
             });
           } else {
-            this.orders.delete(orderId);
+            orders.delete(orderId);
           }
         }
 
         const eventModule = normalizeAddress(event.type?.split("::")[0]);
+        if (eventModule === moduleAddress && event.type?.endsWith(ORDER_PLACED_EVENT_SUFFIX)) {
+          const data = event.data ?? {};
+          const marketId = String(data.market_id);
+          const orders = this.ordersByMarket.get(marketId);
+          const orderId = String(data.order_id);
+          const remaining = BigInt(data.remaining_size ?? 0);
+          if (orders && !data.cancelled && remaining > 0n) {
+            orders.set(orderId, {
+              ...orders.get(orderId),
+              orderId,
+              owner: data.owner,
+              isBid: Boolean(data.is_bid),
+              price: String(data.price),
+              originalSize: String(data.original_size),
+              size: remaining.toString(),
+              clientOrderId: optionValue(data.client_order_id),
+              version: String(transaction.version),
+              hash: transaction.hash,
+              timestamp: transaction.timestamp,
+            });
+          } else {
+            orders?.delete(orderId);
+          }
+        }
+        if (eventModule === moduleAddress && event.type?.endsWith(ORDER_CANCELLED_EVENT_SUFFIX)) {
+          this.ordersByMarket.get(String(event.data?.market_id))?.delete(String(event.data?.order_id));
+        }
+        if (eventModule === moduleAddress && event.type?.endsWith(ORDER_CANCELLED_BY_CLIENT_ID_EVENT_SUFFIX)) {
+          const orders = this.ordersByMarket.get(String(event.data?.market_id));
+          const owner = normalizeAddress(event.data?.owner);
+          const clientOrderId = String(event.data?.client_order_id);
+          for (const [orderId, order] of orders ?? []) {
+            if (normalizeAddress(order.owner) === owner && order.clientOrderId === clientOrderId) {
+              orders.delete(orderId);
+            }
+          }
+        }
         if (event.type?.endsWith(SWAP_EVENT_SUFFIX) && eventModule === moduleAddress) {
-          const trade = tradeFromEvent(transaction, event.data, priceScale);
-          if (trade.marketId === marketId) this.trades.push(trade);
+          const marketId = String(event.data?.market_id);
+          const market = marketById.get(marketId);
+          if (market) this.tradesByMarket.get(marketId).push(
+            tradeFromEvent(transaction, event.data, market.priceScale),
+          );
         }
       }
       this.ledgerVersion = String(transaction.version);
     }
-    if (this.trades.length > 5_000) this.trades.splice(0, this.trades.length - 5_000);
+    for (const trades of this.tradesByMarket.values()) {
+      if (trades.length > 5_000) trades.splice(0, trades.length - 5_000);
+    }
   }
 
   async requestJson(url) {
-    const response = await this.fetcher(url, { signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) throw new Error(`Localnet REST request failed with ${response.status}`);
+    const headers = this.deployment.apiKey
+      ? { authorization: `Bearer ${this.deployment.apiKey}` }
+      : undefined;
+    const response = await this.fetcher(url, {
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Aptos REST request failed with ${response.status}`);
     return response.json();
   }
 
   async syncInner() {
     const ledger = await this.requestJson(this.deployment.restUrl);
     const targetVersion = BigInt(ledger.ledger_version);
+    if (this.markets.length === 0) {
+      this.nextVersion = targetVersion + 1n;
+      this.ledgerVersion = ledger.ledger_version;
+      this.hasSynced = true;
+      return;
+    }
+
+    const historyStart = targetVersion >= this.historyLimit
+      ? targetVersion - this.historyLimit + 1n
+      : 0n;
     if (this.nextVersion === null) {
-      this.nextVersion = targetVersion > 1_000n ? targetVersion - 1_000n : 0n;
+      this.nextVersion = historyStart;
+    } else if (!this.hasSynced && this.nextVersion < historyStart) {
+      this.nextVersion = historyStart;
     }
 
     while (this.nextVersion <= targetVersion) {
@@ -129,6 +215,7 @@ export class ChainProjection {
       this.nextVersion = BigInt(transactions.at(-1).version) + 1n;
     }
     this.ledgerVersion = ledger.ledger_version;
+    this.hasSynced = true;
   }
 
   async sync() {
@@ -141,22 +228,50 @@ export class ChainProjection {
   }
 
   currentSnapshot() {
+    const markets = {};
+    const trades = {};
+    const openOrders = {};
+    for (const config of this.markets) {
+      const marketId = config.id;
+      const orders = this.ordersByMarket.get(marketId) ?? new Map();
+      markets[marketId] = {
+        ...config,
+        marketId,
+        priceScale: String(config.priceScale ?? "100"),
+        lotSize: String(config.lotSize ?? "1"),
+        feeBps: String(config.feeBps ?? "30"),
+        bids: aggregateLevels(orders, true),
+        asks: aggregateLevels(orders, false),
+      };
+      trades[marketId] = [...(this.tradesByMarket.get(marketId) ?? [])].reverse();
+      openOrders[marketId] = [...orders.values()]
+        .map((order) => ({ ...order }))
+        .sort((left, right) => BigInt(left.version) > BigInt(right.version) ? -1 : 1);
+    }
+    const firstMarket = markets[this.markets[0]?.id];
     return {
       ledgerVersion: this.ledgerVersion,
-      market: {
-        marketId: String(this.deployment.market?.id ?? "0"),
-        priceScale: String(this.deployment.market?.priceScale ?? "100"),
-        lotSize: String(this.deployment.market?.lotSize ?? "10"),
-        feeBps: String(this.deployment.market?.feeBps ?? "30"),
-        bids: aggregateLevels(this.orders, true),
-        asks: aggregateLevels(this.orders, false),
-      },
-      trades: [...this.trades].reverse(),
+      market: firstMarket,
+      markets,
+      trades,
+      orders: openOrders,
     };
   }
 
-  async snapshot() {
-    await this.sync();
+  async snapshot(maxWaitMs = 0) {
+    if (maxWaitMs > 0) {
+      let timer;
+      await Promise.race([
+        this.sync().catch(() => {}),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, maxWaitMs);
+          timer.unref?.();
+        }),
+      ]);
+      clearTimeout(timer);
+    } else {
+      await this.sync();
+    }
     return this.currentSnapshot();
   }
 }

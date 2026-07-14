@@ -1,6 +1,6 @@
 # Network Compatibility
 
-Last checked: 2026-07-10
+Last checked: 2026-07-13
 
 The package imports Aptos Trading from `0x5` and Aptos Experimental market modules from `0x7`. Deployment must stop unless every required module and public function is present.
 
@@ -18,6 +18,13 @@ Run the check again immediately before deployment because public network package
 cd aptos-move/aptos-clob-swap/offchain
 npm ci
 npm run check:network -- --network devnet
+```
+
+Run the guarded Devnet deployment check without creating a profile or submitting a transaction:
+
+```bash
+cd aptos-move/aptos-clob-swap
+./scripts/devnet-deploy.sh --check-only
 ```
 
 An incompatible result exits with status `1`, making the command suitable for CI and release scripts. Use `--url <rest-v1-url>` for a custom network and `--json` for machine-readable output.

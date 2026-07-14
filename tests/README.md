@@ -5,6 +5,7 @@ The test suite grows with each milestone. Market config and vault accounting tes
 ## Minimum Test Groups
 
 - Market config tests.
+- Token publication and token/APT market creation tests.
 - Vault accounting tests.
 - Clearinghouse callback tests.
 - Swap router integration tests.
@@ -20,9 +21,11 @@ The test suite grows with each milestone. Market config and vault accounting tes
 - Maker order cancellation.
 - Reserve release after cancellation.
 - Reserve release after full fill.
+- Withdrawal of available funds and rejection of reserved-fund withdrawal.
 - Fee accounting.
-- Duplicate client order ID if exposed.
+- Duplicate client order ID handling.
 - Self-trade policy.
+- Atomic and split token/market creation authorization.
 
 ## Suggested Command
 
@@ -30,4 +33,4 @@ The test suite grows with each milestone. Market config and vault accounting tes
 aptos move test --named-addresses aptos_clob_swap=<your_address>
 ```
 
-Current baseline contains 24 tests covering market creation and admin authorization, checked math, deposit/withdraw, reserve/release and double-reserve prevention, full and partial settlement, idempotent cleanup, maker price improvement, order-size decrease, exact-in and exact-out IOC execution, exact-out rollback guarantees, order-ID and client-ID cancellation, self-trade prevention, slippage failure, empty-book failure, fail-closed settlement, and event decoding.
+Current baseline contains 38 Move test functions covering market creation and admin authorization, token publication/mint authority, atomic and split token/APT creation, checked math, deposit/withdraw, reserve/release and double-reserve prevention, full and partial settlement, idempotent cleanup, maker price improvement, order-size decrease, exact-in and exact-out IOC execution, exact-out rollback guarantees, order-ID and client-ID cancellation, batch placement/cancellation, self-trade prevention, slippage failure, empty-book failure, fail-closed settlement, Localnet Faucet behavior, and event decoding.
