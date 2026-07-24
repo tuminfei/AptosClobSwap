@@ -10,6 +10,7 @@ The test suite grows with each milestone. Market config and vault accounting tes
 - Clearinghouse callback tests.
 - Swap router integration tests.
 - Event schema tests.
+- Frontend component interaction tests for markets, Vault transfers, token launch, and order cancellation.
 
 ## Critical Scenarios
 
@@ -34,3 +35,10 @@ aptos move test --named-addresses aptos_clob_swap=<your_address>
 ```
 
 Current baseline contains 38 Move test functions covering market creation and admin authorization, token publication/mint authority, atomic and split token/APT creation, checked math, deposit/withdraw, reserve/release and double-reserve prevention, full and partial settlement, idempotent cleanup, maker price improvement, order-size decrease, exact-in and exact-out IOC execution, exact-out rollback guarantees, order-ID and client-ID cancellation, batch placement/cancellation, self-trade prevention, slippage failure, empty-book failure, fail-closed settlement, Localnet Faucet behavior, and event decoding.
+
+Run the frontend component suite once or in watch mode from the package root:
+
+```bash
+npm --prefix frontend test
+npm --prefix frontend run test:watch
+```

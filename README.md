@@ -308,6 +308,7 @@ All chain-sized integers in the API are decimal strings. `NODE_API_KEY`/`APTOS_A
 - `docs/events.md`: stable event schemas and indexer guidance.
 - `docs/security-review.md`: MVP security invariants, evidence, and follow-up work.
 - `docs/devnet.md`: compatible-network publication and transaction examples.
+- `docs/devnet-docker.md`: host-side Devnet publication plus Docker frontend/backend/Bot operations.
 - `docs/network-compatibility.md`: automated dependency gate and public-network status.
 - `docs/bot.md`: dry-run and Devnet random-trade/liquidity Bot operations.
 - `docs/local-development.md`: one-command Localnet deployment and startup.
@@ -316,6 +317,10 @@ All chain-sized integers in the API are decimal strings. `NODE_API_KEY`/`APTOS_A
 - `scripts/devnet-deploy.sh`: guarded Devnet profile, Faucet, compile, test, publish, and verification flow.
 - `scripts/devnet-start.sh`: validate and start an existing Devnet deployment with the combined API and frontend.
 - `scripts/devnet-redeploy.sh`: one-command Devnet compatibility check, initialization, publication, verification, and startup.
+- `scripts/devnet-docker-deploy.sh`: publish on the host, build containers, start the stack, and verify it.
+- `scripts/devnet-docker-start.sh`: start separate frontend/backend containers from an existing deployment.
+- `scripts/devnet-docker-stop.sh`: stop Docker services and optionally remove Bot state.
+- `scripts/devnet-docker-verify.sh`: verify the proxied application, chain ID, module, and market discovery.
 - `offchain/`: Node.js read API, bounded chain projection, BigInt quote/depth engine, Bot, OpenAPI file, and PostgreSQL schema.
 - `offchain/bot/`: dry-run and Devnet live liquidity/test-trading Bot.
 - `frontend/`: standalone React 19/TypeScript/Vite application with TanStack Query local updates, Aptos Wallet Adapter, KLineChart, Vault management, token launch, maker, cancellation, and depth interfaces.
@@ -349,7 +354,7 @@ npm ci --prefix frontend
 npm --prefix offchain test
 ```
 
-The test command runs the Node tests, TypeScript check, and production frontend build. To run only the snapshot-backed reference API, without a connected chain UI:
+The test command runs the Node tests, Vitest frontend component tests, TypeScript check, and production frontend build. To run only the snapshot-backed reference API, without a connected chain UI:
 
 ```bash
 npm --prefix offchain start
@@ -397,6 +402,18 @@ Use `--no-start` to deploy without starting the app and `--no-fund` when the Dev
 
 See `docs/devnet.md` for profile management, Faucet funding, frontend startup,
 market creation, and post-deployment verification.
+
+Publish the contract on Devnet and run frontend/backend in Docker:
+
+```bash
+cp .env.devnet.example .env.devnet
+export NODE_API_KEY="<optional provider API key>"
+./scripts/devnet-docker-deploy.sh
+```
+
+The publisher private key remains in the ignored host profile. The Docker
+deployment mounts only public deployment metadata and runtime secret files.
+See `docs/devnet-docker.md` for the complete runbook and optional Bot profile.
 
 No framework `.move` source is modified by this package. If future work changes files under `aptos-move/framework/`, rebuild cached packages as required by the repository instructions.
 

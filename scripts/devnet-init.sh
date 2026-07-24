@@ -6,6 +6,8 @@ umask 077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$PROJECT_DIR/../.." && pwd)"
+# shellcheck source=devnet-network.sh
+source "$SCRIPT_DIR/devnet-network.sh"
 
 if [[ -n "${APTOS_BIN:-}" ]]; then
   APTOS_BIN="$APTOS_BIN"
@@ -100,10 +102,7 @@ ledger_info="$(curl -fsS --max-time 15 "$REST_URL")" || {
   exit 1
 }
 chain_id="$(jq -r '.chain_id // empty' <<<"$ledger_info")"
-if [[ "$chain_id" != "241" ]]; then
-  echo "Refusing to initialize: expected Aptos Devnet chain ID 241, received ${chain_id:-unknown}." >&2
-  exit 1
-fi
+resolve_devnet_chain_id "$REST_URL" "$chain_id"
 
 ensure_aptos_cli
 mkdir -p "$PROFILE_DIR" "$(dirname "$ENV_FILE")"
@@ -160,6 +159,7 @@ env_tmp="$ENV_FILE.tmp"
   printf 'export APTOS_DEVNET_PROFILE_DIR=%q\n' "$PROFILE_DIR"
   printf 'export APTOS_DEVNET_REST_URL=%q\n' "$REST_URL"
   printf 'export APTOS_DEVNET_FAUCET_URL=%q\n' "$FAUCET_URL"
+  printf 'export APTOS_DEVNET_CHAIN_ID=%q\n' "$DEVNET_CHAIN_ID"
   printf 'export APTOS_DEVNET_PUBLISHER_ADDRESS=%q\n' "$publisher_address"
 } >"$env_tmp"
 mv "$env_tmp" "$ENV_FILE"

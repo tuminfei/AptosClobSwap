@@ -1,10 +1,13 @@
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { buildDepth, quoteExactIn, quoteExactOut, QuoteError } from "./quote.js";
 import { ChainProjection } from "./chain-projection.js";
 import { buildCandles, CANDLE_INTERVALS } from "./candles.js";
+import { buildDashboard, isDashboardWindow } from "./dashboard.js";
 import { projectOwnerOrders } from "./owner-orders.js";
+import { buildWalletPortfolio } from "./wallet-balances.js";
 
 const defaultSnapshot = fileURLToPath(new URL("../data/orderbook.example.json", import.meta.url));
 const frontendFiles = new Map([
@@ -17,7 +20,16 @@ const snapshotPath = process.env.ORDERBOOK_SNAPSHOT ?? defaultSnapshot;
 const deploymentConfigPath = process.env.DEPLOYMENT_CONFIG;
 const host = process.env.HOST ?? "127.0.0.1";
 const port = Number(process.env.PORT ?? "3000");
-const aptosApiKey = process.env.NODE_API_KEY ?? process.env.APTOS_API_KEY;
+function loadAptosApiKey() {
+  const directValue = process.env.NODE_API_KEY ?? process.env.APTOS_API_KEY;
+  if (directValue) return directValue;
+  const secretFile = process.env.NODE_API_KEY_FILE;
+  if (!secretFile) return undefined;
+  const value = readFileSync(secretFile, "utf8").trim();
+  return value || undefined;
+}
+
+const aptosApiKey = loadAptosApiKey();
 const projectionHistoryLimit = process.env.CHAIN_PROJECTION_HISTORY_LIMIT ?? "1000";
 
 function isUpstreamTimeout(error) {
@@ -54,17 +66,25 @@ let marketDiscoveryExpiresAt = 0;
 const assetMetadataCache = new Map();
 
 async function viewFunction(deployment, moduleName, functionName, args = []) {
+  return viewFunctionAt(
+    deployment,
+    `${deployment.moduleAddress}::${moduleName}::${functionName}`,
+    args,
+  );
+}
+
+async function viewFunctionAt(deployment, functionId, args = [], typeArguments = []) {
   const response = await aptosFetch(`${deployment.restUrl}/view`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      function: `${deployment.moduleAddress}::${moduleName}::${functionName}`,
-      type_arguments: [],
+      function: functionId,
+      type_arguments: typeArguments,
       arguments: args,
     }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error(`${functionName} view failed with ${response.status}`);
+  if (!response.ok) throw new Error(`${functionId} view failed with ${response.status}`);
   return response.json();
 }
 
@@ -197,40 +217,55 @@ async function loadMarketStatus(marketId) {
   return true;
 }
 
-async function loadOwnerOrders(deployment, marketId, owner, limit) {
+async function loadWalletPortfolio(owner) {
+  const deployment = await loadDeploymentConfig();
+  if (!deployment.configured) throw new QuoteError("NOT_CONFIGURED", "deployment is not configured");
+  const markets = await loadMarketsForFrontend();
+  return buildWalletPortfolio(owner, markets, async (asset) => {
+    const [[wallet], [vaultAvailable], [vaultReserved]] = await Promise.all([
+      viewFunctionAt(
+        deployment,
+        "0x1::primary_fungible_store::balance",
+        [owner, asset],
+        ["0x1::fungible_asset::Metadata"],
+      ),
+      viewFunction(deployment, "swap_vault", "available_balance", [owner, asset]),
+      viewFunction(deployment, "swap_vault", "reserved_balance", [owner, asset]),
+    ]);
+    return {
+      wallet: String(wallet ?? "0"),
+      vaultAvailable: String(vaultAvailable ?? "0"),
+      vaultReserved: String(vaultReserved ?? "0"),
+    };
+  });
+}
+
+async function loadOwnerOrders(deployment, marketId, owner, limit, canonicalOrders = []) {
   const response = await aptosFetch(
     `${deployment.restUrl}/accounts/${owner}/transactions?limit=100`,
     { signal: AbortSignal.timeout(8_000) },
   );
   if (!response.ok) throw new Error(`Account transactions failed with ${response.status}`);
   const transactions = await response.json();
-  let orders = projectOwnerOrders(transactions, deployment.moduleAddress, marketId, owner);
-
-  let verificationResults = null;
-  let verificationTimer;
-  const verification = Promise.allSettled(orders.map(async (order) => {
+  const projectedOrders = projectOwnerOrders(transactions, deployment.moduleAddress, marketId, owner);
+  const canonical = canonicalOrders
+    .filter((order) => normalizeAccountAddress(order.owner) === owner);
+  const canonicalIds = new Set(canonical.map((order) => String(order.orderId)));
+  const unindexedOrders = projectedOrders.filter((order) => !canonicalIds.has(String(order.orderId)));
+  const verificationResults = await Promise.allSettled(unindexedOrders.map(async (order) => {
     const [exists] = await viewFunction(
       deployment,
       "swap_clearinghouse",
       "maker_order_exists",
       [order.orderId],
     );
-    return { orderId: order.orderId, exists: exists === true || exists === "true" };
-  })).then((results) => { verificationResults = results; });
-  await Promise.race([
-    verification,
-    new Promise((resolve) => {
-      verificationTimer = setTimeout(resolve, 1_200);
-      verificationTimer.unref?.();
-    }),
-  ]);
-  clearTimeout(verificationTimer);
-  if (verificationResults) {
-    const closedOrderIds = new Set(verificationResults
-      .filter((result) => result.status === "fulfilled" && !result.value.exists)
-      .map((result) => String(result.value.orderId)));
-    orders = orders.filter((order) => !closedOrderIds.has(String(order.orderId)));
-  }
+    return exists === true || exists === "true" ? order : null;
+  }));
+  const verifiedUnindexed = verificationResults
+    .filter((result) => result.status === "fulfilled" && result.value)
+    .map((result) => result.value);
+  const orders = [...canonical, ...verifiedUnindexed]
+    .sort((left, right) => BigInt(left.version) > BigInt(right.version) ? -1 : 1);
 
   const ledgerVersion = transactions.reduce((latest, transaction) => (
     BigInt(transaction.version) > BigInt(latest) ? String(transaction.version) : latest
@@ -369,6 +404,11 @@ const server = createServer(async (request, response) => {
         reserved: String(reserved ?? "0"),
       });
     }
+    if (url.pathname === "/v1/wallet/balances") {
+      const owner = normalizeAccountAddress(url.searchParams.get("owner"));
+      if (!owner) throw new QuoteError("INVALID_ADDRESS", "owner must be a valid Aptos account address");
+      return json(response, 200, await loadWalletPortfolio(owner));
+    }
     if (frontendFiles.has(url.pathname)) {
       const [path, contentType] = frontendFiles.get(url.pathname);
       response.writeHead(200, {
@@ -396,9 +436,21 @@ const server = createServer(async (request, response) => {
       }
       const deployment = await loadDeploymentConfig();
       if (deployment.configured && deployment.restUrl && deployment.moduleAddress) {
-        const result = await loadOwnerOrders(deployment, directOrdersMatch[1], owner, limit);
+        const snapshot = await loadMarketSnapshot();
+        if (!snapshot.markets?.[directOrdersMatch[1]]) {
+          throw new QuoteError("MARKET_NOT_FOUND", "market not found");
+        }
+        const result = await loadOwnerOrders(
+          deployment,
+          directOrdersMatch[1],
+          owner,
+          limit,
+          snapshot.orders?.[directOrdersMatch[1]] ?? [],
+        );
         return json(response, 200, {
-          ledgerVersion: result.ledgerVersion,
+          ledgerVersion: BigInt(result.ledgerVersion) > BigInt(snapshot.ledgerVersion)
+            ? result.ledgerVersion
+            : String(snapshot.ledgerVersion),
           marketId: directOrdersMatch[1],
           owner,
           orders: result.orders,
@@ -406,6 +458,17 @@ const server = createServer(async (request, response) => {
       }
     }
     const snapshot = await loadMarketSnapshot();
+    if (url.pathname === "/v1/dashboard") {
+      const window = url.searchParams.get("window") ?? "24h";
+      if (!isDashboardWindow(window)) {
+        throw new QuoteError("INVALID_WINDOW", "window must be one of 24h, 7d, or all");
+      }
+      return json(response, 200, buildDashboard(
+        snapshot,
+        await loadMarketsForFrontend(),
+        window,
+      ));
+    }
     const statusRoute = marketRoute(snapshot, url.pathname, "status");
     if (statusRoute) {
       return json(response, 200, {

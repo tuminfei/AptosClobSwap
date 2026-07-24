@@ -3,7 +3,7 @@ compiled_package_info:
   package_name: AptosClobSwap
   address_alias_instantiation:
     Extensions: "0000000000000000000000000000000000000000000000000000000000000001"
-    aptos_clob_swap: cd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e
+    aptos_clob_swap: 57d55cd7b34522864b38d03b5858ae59b79fa2a6bd38f99ed5281474f4acdbc1
     aptos_experimental: "0000000000000000000000000000000000000000000000000000000000000007"
     aptos_framework: "0000000000000000000000000000000000000000000000000000000000000001"
     aptos_fungible_asset: 000000000000000000000000000000000000000000000000000000000000000a
@@ -27,7 +27,7 @@ compiled_package_info:
     install_dir: ~
     force_recompilation: false
     additional_named_addresses:
-      aptos_clob_swap: cd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e
+      aptos_clob_swap: 57d55cd7b34522864b38d03b5858ae59b79fa2a6bd38f99ed5281474f4acdbc1
     forced_named_addresses: {}
     fetch_deps_only: false
     skip_fetch_latest_git_deps: true

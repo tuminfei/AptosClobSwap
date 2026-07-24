@@ -7,9 +7,9 @@ import { REQUIRED_MODULES } from "../src/network-deps.js";
 
 const script = fileURLToPath(new URL("../../scripts/devnet-deploy.sh", import.meta.url));
 
-function runScript(args) {
+function runScript(args, env = process.env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(script, args, { env: process.env });
+    const child = spawn(script, args, { env });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -50,7 +50,10 @@ test("passes check-only for a compatible Devnet endpoint", async (context) => {
   const { server, url } = await mockAptosNode(241);
   context.after(() => new Promise((resolve) => server.close(resolve)));
 
-  const result = await runScript(["--check-only", "--rest-url", url]);
+  const result = await runScript(
+    ["--check-only", "--rest-url", url],
+    { ...process.env, APTOS_DEVNET_CHAIN_ID: "241" },
+  );
 
   assert.equal(result.status, 0);
   assert.match(result.stdout, /Result: COMPATIBLE/);
@@ -61,9 +64,12 @@ test("rejects a non-Devnet chain before dependency or profile work", async (cont
   const { server, url } = await mockAptosNode(2);
   context.after(() => new Promise((resolve) => server.close(resolve)));
 
-  const result = await runScript(["--check-only", "--rest-url", url]);
+  const result = await runScript(
+    ["--check-only", "--rest-url", url],
+    { ...process.env, APTOS_DEVNET_CHAIN_ID: "241" },
+  );
 
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /expected Aptos Devnet chain ID 241/);
+  assert.match(result.stderr, /expected chain ID 241, received 2/);
   assert.doesNotMatch(result.stdout, /dependency check/);
 });

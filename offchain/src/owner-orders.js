@@ -11,6 +11,10 @@ function optionValue(option) {
   return Array.isArray(values) && values.length > 0 ? String(values[0]) : null;
 }
 
+function statusName(status) {
+  return typeof status === "object" ? status?.__variant__ : status;
+}
+
 export function projectOwnerOrders(transactions, moduleAddress, marketId, owner) {
   const expectedModule = normalizeAddress(moduleAddress);
   const expectedOwner = normalizeAddress(owner);
@@ -24,8 +28,25 @@ export function projectOwnerOrders(transactions, moduleAddress, marketId, owner)
     if (transaction.type !== "user_transaction" || !transaction.success) continue;
     for (const event of transaction.events ?? []) {
       const type = String(event.type ?? "");
-      if (normalizeAddress(type.split("::")[0]) !== expectedModule) continue;
       const data = event.data ?? {};
+      if (type === "0x7::market_types::OrderEvent" && normalizeAddress(data.user) === expectedOwner) {
+        const orderId = String(data.order_id);
+        const existing = orders.get(orderId);
+        if (!existing) continue;
+        const remaining = BigInt(data.remaining_size ?? 0);
+        const status = statusName(data.status);
+        if (remaining === 0n || ["CANCELLED", "REJECTED"].includes(status)) {
+          orders.delete(orderId);
+        } else {
+          orders.set(orderId, {
+            ...existing,
+            size: remaining.toString(),
+            version: String(transaction.version),
+          });
+        }
+        continue;
+      }
+      if (normalizeAddress(type.split("::")[0]) !== expectedModule) continue;
       if (String(data.market_id) !== expectedMarket || normalizeAddress(data.owner) !== expectedOwner) continue;
 
       if (type.endsWith("::swap_events::OrderPlaced")) {

@@ -1,0 +1,82 @@
+name: aptos-clob-swap-devnet
+
+services:
+  backend:
+    image: ${CLOB_BACKEND_IMAGE:-aptos-clob-swap-backend:devnet}
+    build:
+      context: .
+      dockerfile: Dockerfile.devnet
+      target: backend
+    environment:
+      DEPLOYMENT_CONFIG: /run/config/deployment.json
+      NODE_API_KEY_FILE: /run/secrets/node_api_key
+      CHAIN_PROJECTION_HISTORY_LIMIT: ${CHAIN_PROJECTION_HISTORY_LIMIT:-1000}
+    volumes:
+      - type: bind
+        source: ${DEVNET_DEPLOYMENT_FILE:-./.devnet/deployment.json}
+        target: /run/config/deployment.json
+        read_only: true
+    secrets:
+      - node_api_key
+    expose:
+      - "3000"
+    restart: unless-stopped
+    networks:
+      - app
+
+  frontend:
+    image: ${CLOB_FRONTEND_IMAGE:-aptos-clob-swap-frontend:devnet}
+    build:
+      context: .
+      dockerfile: Dockerfile.devnet
+      target: frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3300}:80"
+    restart: unless-stopped
+    networks:
+      - app
+
+  bot:
+    profiles:
+      - bot
+    image: ${CLOB_BACKEND_IMAGE:-aptos-clob-swap-backend:devnet}
+    build:
+      context: .
+      dockerfile: Dockerfile.devnet
+      target: backend
+    command:
+      - sh
+      - -c
+      - exec node --env-file="$${BOT_ENV_FILE}" bot/bot.js
+    environment:
+      BOT_QUOTE_API: http://backend:3000
+      BOT_STATE_FILE: /app/offchain/state/bot-state.json
+      BOT_ENV_FILE: /run/secrets/bot.env
+    volumes:
+      - type: bind
+        source: ${DEVNET_BOT_ENV_FILE:-./.devnet/bot.env}
+        target: /run/secrets/bot.env
+        read_only: true
+      - bot_state:/app/offchain/state
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: on-failure:3
+    networks:
+      - app
+
+secrets:
+  node_api_key:
+    file: ${DEVNET_NODE_API_KEY_FILE:-./.devnet/node-api-key}
+
+volumes:
+  bot_state:
+
+networks:
+  app:
+    driver: bridge

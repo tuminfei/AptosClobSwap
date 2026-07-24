@@ -71,6 +71,11 @@ if [[ "$START_APP" == "0" ]]; then
 fi
 
 echo "Step 4/4: starting the Devnet application..."
+if ((${#START_ARGS[@]} == 0)); then
+  exec "$SCRIPT_DIR/devnet-start.sh" \
+    --deployment "$DEPLOYMENT_FILE" \
+    --env-file "$ENV_FILE"
+fi
 exec "$SCRIPT_DIR/devnet-start.sh" \
   --deployment "$DEPLOYMENT_FILE" \
   --env-file "$ENV_FILE" \

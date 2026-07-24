@@ -40,6 +40,22 @@ test("creates an official SDK Web Wallet session without exposing its private ke
   assert.equal("privateKey" in session, false);
 });
 
+test("uses the custom SDK network so Localnet transactions read the live chain ID", () => {
+  const session = createWebWalletSessionWithSdk({
+    network: "local",
+    rpcUrl: "http://127.0.0.1:8080/v1",
+    privateKey: TEST_PRIVATE_KEY,
+  }, {
+    Account,
+    Aptos,
+    AptosConfig,
+    Ed25519PrivateKey,
+    Network,
+  });
+
+  assert.equal(session.aptos.config.network, Network.CUSTOM);
+});
+
 test("normalizes and validates Web Wallet RPC network settings", async () => {
   assert.equal(normalizeWebWalletRpcUrl("http://127.0.0.1:8080/v1/"), "http://127.0.0.1:8080/v1");
   assert.throws(() => normalizeWebWalletRpcUrl("ftp://example.com/v1"), /http or https/);
@@ -65,6 +81,7 @@ test("normalizes and validates Web Wallet RPC network settings", async () => {
 
 test("uses a larger gas ceiling for market creation", () => {
   assert.equal(webWalletMaxGasAmount("0xcafe::token_factory::create_apt_market"), 1_000_000);
+  assert.equal(webWalletMaxGasAmount("0xcafe::token_factory::create_token_and_apt_market"), 1_000_000);
   assert.equal(webWalletMaxGasAmount("0xcafe::token_factory::publish_token"), 200_000);
 });
 
@@ -200,6 +217,30 @@ test("rebuilds and submits with preset gas when simulation transport fails", asy
   assert.deepEqual(calls.map(([name]) => name), ["build", "simulate", "build", "submit", "wait"]);
   assert.equal(calls[0][1].options.maxGasAmount, 1_000_000);
   assert.deepEqual(calls[3][1].transaction, { build: 2 });
+});
+
+test("bounds Localnet simulation time before rebuilding and submitting", async () => {
+  let builds = 0;
+  const session = {
+    network: "local",
+    rpcUrl: "http://127.0.0.1:8080/v1",
+    simulationTimeoutMs: 1,
+    account: { accountAddress: "0xabc", publicKey: "public-key" },
+    aptos: {
+      transaction: {
+        build: { async simple() { builds += 1; return { rawTransaction: {} }; } },
+        simulate: { async simple() { return new Promise(() => {}); } },
+      },
+      async signAndSubmitTransaction() { return { hash: "0xtimeout" }; },
+      async waitForTransaction() { return { hash: "0xtimeout", success: true }; },
+    },
+  };
+
+  const result = await submitWebWalletEntry(session, {
+    data: { function: "0xcafe::token_factory::create_apt_market", typeArguments: [], functionArguments: [] },
+  });
+  assert.equal(builds, 2);
+  assert.match(result.simulationSkipped, /timed out/);
 });
 
 test("does not sign or submit when Web Wallet simulation fails", async () => {

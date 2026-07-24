@@ -1,5 +1,7 @@
 import type {
   CandlesResponse,
+  DashboardResponse,
+  DashboardWindow,
   DeploymentConfig,
   DepthResponse,
   Market,
@@ -7,6 +9,7 @@ import type {
   QuoteResponse,
   TradesResponse,
   VaultBalanceResponse,
+  WalletPortfolioResponse,
 } from "../types";
 
 export class ApiError extends Error {
@@ -29,7 +32,13 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
 
 export const api = {
   config: (base = window.location.origin) => fetchJson<DeploymentConfig>(`${base}/v1/config`),
+  fundApt: (base: string, address: string) => fetchJson<{ amount: string; transactionHashes: string[] }>(`${base}/v1/faucet/apt`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ address }),
+  }),
   markets: (base: string) => fetchJson<{ markets: Market[] }>(`${base}/v1/markets`).then((body) => body.markets),
+  dashboard: (base: string, window: DashboardWindow) => fetchJson<DashboardResponse>(`${base}/v1/dashboard?window=${window}`),
   factoryIds: (base: string) => fetchJson<{ tokenId: string; marketId: string }>(`${base}/v1/factory/next-ids`),
   status: (base: string, marketId: string) => fetchJson<{ enabled: boolean; ledgerVersion: string }>(`${base}/v1/markets/${marketId}/status`),
   depth: (base: string, marketId: string) => fetchJson<DepthResponse>(`${base}/v1/markets/${marketId}/depth?limit=12`),
@@ -37,5 +46,6 @@ export const api = {
   candles: (base: string, marketId: string, interval: string) => fetchJson<CandlesResponse>(`${base}/v1/markets/${marketId}/candles?interval=${interval}&limit=120`),
   orders: (base: string, marketId: string, owner: string) => fetchJson<OrdersResponse>(`${base}/v1/markets/${marketId}/orders?owner=${encodeURIComponent(owner)}&limit=100`),
   vaultBalance: (base: string, owner: string, asset: string) => fetchJson<VaultBalanceResponse>(`${base}/v1/vault/balance?owner=${encodeURIComponent(owner)}&asset=${encodeURIComponent(asset)}`),
+  walletBalances: (base: string, owner: string) => fetchJson<WalletPortfolioResponse>(`${base}/v1/wallet/balances?owner=${encodeURIComponent(owner)}`),
   quote: (base: string, marketId: string, params: URLSearchParams, exactOut = false) => fetchJson<QuoteResponse>(`${base}/v1/markets/${marketId}/quote${exactOut ? "/exact-out" : ""}?${params}`),
 };

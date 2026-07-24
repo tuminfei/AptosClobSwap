@@ -4,6 +4,7 @@ const ORDER_CANCELLED_EVENT_SUFFIX = "::swap_events::OrderCancelled";
 const ORDER_CANCELLED_BY_CLIENT_ID_EVENT_SUFFIX = "::swap_events::OrderCancelledByClientId";
 const SWAP_EVENT_SUFFIX = "::swap_events::SwapExecuted";
 const DEFAULT_HISTORY_LIMIT = 1_000n;
+const INDEXER_PAGE_SIZE = 100;
 
 function normalizeAddress(value) {
   const address = String(value ?? "").toLowerCase();
@@ -64,6 +65,27 @@ function tradeFromEvent(transaction, data, priceScale) {
   };
 }
 
+function tradeFromMakerFill(transaction, data, market) {
+  const baseAmount = BigInt(data.size_delta ?? 0);
+  const price = BigInt(data.price ?? 0);
+  const quoteAmount = baseAmount * price / BigInt(market.priceScale);
+  return {
+    version: String(transaction.version),
+    hash: transaction.hash,
+    timestamp: transaction.timestamp,
+    orderId: String(data.order_id),
+    marketId: market.id,
+    user: data.parent,
+    side: data.is_bid ? "sell" : "buy",
+    exactOut: false,
+    price: price.toString(),
+    baseAmount: baseAmount.toString(),
+    quoteAmount: quoteAmount.toString(),
+    feeAmount: "0",
+    fillCount: "1",
+  };
+}
+
 export class ChainProjection {
   constructor(deployment, fetcher = fetch) {
     this.deployment = deployment;
@@ -74,6 +96,11 @@ export class ChainProjection {
     this.nextVersion = deployment.ledgerVersion == null
       ? null
       : BigInt(deployment.ledgerVersion) + 1n;
+    this.lastContractVersion = BigInt(deployment.ledgerVersion ?? 0);
+    this.indexerUrl = deployment.indexerUrl
+      ?? (deployment.network !== "local" && /aptoslabs\.com\/v1\/?$/.test(deployment.restUrl)
+        ? `${deployment.restUrl.replace(/\/$/, "")}/graphql`
+        : null);
     this.hasSynced = false;
     this.syncPromise = null;
     const configuredHistoryLimit = BigInt(deployment.historyLimit ?? DEFAULT_HISTORY_LIMIT);
@@ -96,6 +123,10 @@ export class ChainProjection {
 
     for (const transaction of transactions) {
       if (transaction.type !== "user_transaction" || !transaction.success) continue;
+      const hasSwapEvent = (transaction.events ?? []).some((event) => {
+        const eventModule = normalizeAddress(event.type?.split("::")[0]);
+        return eventModule === moduleAddress && event.type?.endsWith(SWAP_EVENT_SUFFIX);
+      });
       for (const event of transaction.events ?? []) {
         if (event.type === ORDER_EVENT_TYPE) {
           const data = event.data ?? {};
@@ -117,6 +148,14 @@ export class ChainProjection {
             });
           } else {
             orders.delete(orderId);
+          }
+          if (
+            !hasSwapEvent
+            && !data.is_taker
+            && status === "FILLED"
+            && BigInt(data.size_delta ?? 0) > 0n
+          ) {
+            this.tradesByMarket.get(market.id).push(tradeFromMakerFill(transaction, data, market));
           }
         }
 
@@ -185,16 +224,54 @@ export class ChainProjection {
     return response.json();
   }
 
-  async syncInner() {
-    const ledger = await this.requestJson(this.deployment.restUrl);
-    const targetVersion = BigInt(ledger.ledger_version);
-    if (this.markets.length === 0) {
-      this.nextVersion = targetVersion + 1n;
-      this.ledgerVersion = ledger.ledger_version;
-      this.hasSynced = true;
-      return;
-    }
+  async requestIndexer(query, variables) {
+    const headers = { "content-type": "application/json" };
+    if (this.deployment.apiKey) headers.authorization = `Bearer ${this.deployment.apiKey}`;
+    const response = await this.fetcher(this.indexerUrl, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Aptos Indexer request failed with ${response.status}`);
+    const body = await response.json();
+    if (body.errors?.length) throw new Error(body.errors[0].message ?? "Aptos Indexer query failed");
+    return body.data;
+  }
 
+  async syncFromIndexer(targetVersion) {
+    const query = `query ContractTransactions($address: String!, $after: bigint!) {
+      user_transactions(
+        where: {
+          entry_function_contract_address: { _eq: $address }
+          version: { _gt: $after }
+        }
+        order_by: { version: asc }
+        limit: ${INDEXER_PAGE_SIZE}
+      ) {
+        version
+      }
+    }`;
+    while (true) {
+      const data = await this.requestIndexer(query, {
+        address: this.deployment.moduleAddress,
+        after: this.lastContractVersion.toString(),
+      });
+      const versions = (data.user_transactions ?? []).map((transaction) => String(transaction.version));
+      if (versions.length === 0) break;
+      const transactions = await Promise.all(versions.map((version) =>
+        this.requestJson(`${this.deployment.restUrl}/transactions/by_version/${version}`),
+      ));
+      transactions.sort((left, right) => BigInt(left.version) < BigInt(right.version) ? -1 : 1);
+      this.applyTransactions(transactions);
+      this.lastContractVersion = BigInt(versions.at(-1));
+      if (versions.length < INDEXER_PAGE_SIZE) break;
+    }
+    this.ledgerVersion = String(targetVersion);
+    this.hasSynced = true;
+  }
+
+  async syncFromLedger(targetVersion) {
     const historyStart = targetVersion >= this.historyLimit
       ? targetVersion - this.historyLimit + 1n
       : 0n;
@@ -214,8 +291,24 @@ export class ChainProjection {
       this.applyTransactions(transactions);
       this.nextVersion = BigInt(transactions.at(-1).version) + 1n;
     }
-    this.ledgerVersion = ledger.ledger_version;
+    this.ledgerVersion = targetVersion.toString();
     this.hasSynced = true;
+  }
+
+  async syncInner() {
+    const ledger = await this.requestJson(this.deployment.restUrl);
+    const targetVersion = BigInt(ledger.ledger_version);
+    if (this.markets.length === 0) {
+      this.nextVersion = targetVersion + 1n;
+      this.ledgerVersion = ledger.ledger_version;
+      this.hasSynced = true;
+      return;
+    }
+    if (this.indexerUrl) {
+      await this.syncFromIndexer(targetVersion);
+      return;
+    }
+    await this.syncFromLedger(targetVersion);
   }
 
   async sync() {

@@ -66,15 +66,18 @@ test("rejects a non-Devnet chain before creating profile files", async (context)
     rmSync(root, { recursive: true, force: true });
   });
 
-  const result = await runScript([
-    "--rest-url", `http://127.0.0.1:${server.address().port}`,
-    "--profile-dir", profileDir,
-    "--env-file", envFile,
-    "--no-fund",
-  ]);
+  const result = await runScript(
+    [
+      "--rest-url", `http://127.0.0.1:${server.address().port}`,
+      "--profile-dir", profileDir,
+      "--env-file", envFile,
+      "--no-fund",
+    ],
+    { ...process.env, APTOS_DEVNET_CHAIN_ID: "241" },
+  );
 
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /expected Aptos Devnet chain ID 241/);
+  assert.match(result.stderr, /expected chain ID 241, received 2/);
   assert.equal(existsSync(profileDir), false);
   assert.equal(existsSync(envFile), false);
 });
@@ -108,12 +111,17 @@ fi
     "--profile-dir", profileDir,
     "--env-file", envFile,
     "--no-fund",
-  ], { ...process.env, APTOS_BIN: fakeAptos });
+  ], {
+    ...process.env,
+    APTOS_BIN: fakeAptos,
+    APTOS_DEVNET_CHAIN_ID: "241",
+  });
 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, new RegExp(`Devnet publisher address: 0x${account}`));
   assert.match(result.stdout, /Balance: 100000000 octas/);
   const environment = readFileSync(envFile, "utf8");
   assert.match(environment, new RegExp(`APTOS_DEVNET_PUBLISHER_ADDRESS=0x${account}`));
+  assert.match(environment, /APTOS_DEVNET_CHAIN_ID=241/);
   assert.doesNotMatch(environment, /PRIVATE_KEY/);
 });

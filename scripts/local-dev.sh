@@ -36,16 +36,35 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+install_npm_dependencies() {
+  local directory="$1"
+  local label="$2"
+  local attempts="${APTOS_LOCAL_NPM_INSTALL_ATTEMPTS:-3}"
+  local attempt
+
+  for ((attempt = 1; attempt <= attempts; attempt += 1)); do
+    if (cd "$directory" && npm ci --prefer-offline --no-audit --no-fund); then
+      return 0
+    fi
+    if [[ "$attempt" == "$attempts" ]]; then
+      echo "Failed to install $label dependencies after $attempts attempts." >&2
+      return 1
+    fi
+    echo "Retrying $label dependency installation ($((attempt + 1))/$attempts)..." >&2
+    sleep $((attempt * 2))
+  done
+}
+
 echo "Checking offchain dependencies..."
 if ! (cd "$PROJECT_DIR/offchain" && npm ls --depth=0 --silent >/dev/null 2>&1); then
   echo "Installing offchain dependencies from package-lock.json..."
-  (cd "$PROJECT_DIR/offchain" && npm ci)
+  install_npm_dependencies "$PROJECT_DIR/offchain" "offchain"
 fi
 
 echo "Checking frontend dependencies..."
 if ! (cd "$PROJECT_DIR/frontend" && npm ls --depth=0 --silent >/dev/null 2>&1); then
   echo "Installing frontend dependencies from package-lock.json..."
-  (cd "$PROJECT_DIR/frontend" && npm ci)
+  install_npm_dependencies "$PROJECT_DIR/frontend" "frontend"
 fi
 
 "$SCRIPT_DIR/localnet-start.sh"

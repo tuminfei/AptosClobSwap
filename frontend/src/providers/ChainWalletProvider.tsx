@@ -1,17 +1,35 @@
 import { Aptos, AptosConfig, Network } from "@aptos-labs/ts-sdk";
 import { useWallet, type InputTransactionData } from "@aptos-labs/wallet-adapter-react";
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
-import { createWebWalletSession, submitWebWalletEntry } from "../../web-wallet.mjs";
+import {
+  createWebWalletSession,
+  submitWebWalletEntry,
+  verifyWebWalletSession,
+} from "../../web-wallet.mjs";
 import { entryTransaction } from "../../wallet-utils.mjs";
-import { loadWebWalletSettings } from "../lib/settings";
+import {
+  loadWebWalletSettings,
+  saveWebWalletSettings,
+  type WebWalletSettings,
+} from "../lib/settings";
+import type { NetworkName } from "../types";
 import type { TransactionResult } from "../types";
 import { useConfig } from "./ConfigProvider";
+
+interface WebWalletActivation {
+  network: NetworkName;
+  rpcUrl: string;
+  rpcApiKey: string;
+  privateKey: string;
+}
 
 interface ChainWalletValue {
   account: string | null;
   connected: boolean;
   mode: "extension" | "web";
   name: string | null;
+  activateWebWallet: (settings: WebWalletActivation) => Promise<{ address: string; chainId: number }>;
+  signOut: () => Promise<void>;
   submitEntry: (moduleName: string, functionName: string, args: unknown[]) => Promise<TransactionResult>;
 }
 
@@ -27,7 +45,7 @@ const sdkNetworks: Record<string, Network> = {
 export function ChainWalletProvider({ children }: { children: ReactNode }) {
   const adapter = useWallet();
   const { deployment, settings } = useConfig();
-  const [webSettings] = useState(loadWebWalletSettings);
+  const [webSettings, setWebSettings] = useState(loadWebWalletSettings);
   const [webSession, setWebSession] = useState<any>(null);
 
   useEffect(() => {
@@ -50,6 +68,42 @@ export function ChainWalletProvider({ children }: { children: ReactNode }) {
   const extensionAccount = adapter.account?.address?.toString() ?? null;
   const account = webSettings.enabled ? webSession?.address ?? null : extensionAccount;
   const mode = webSettings.enabled ? "web" : "extension";
+
+  async function activateWebWallet(input: WebWalletActivation) {
+    const session = createWebWalletSession(input);
+    const verified = await verifyWebWalletSession(session, input.network);
+    const next: WebWalletSettings = {
+      enabled: true,
+      rpcUrl: input.rpcUrl.trim().replace(/\/$/, ""),
+      rpcApiKey: input.rpcApiKey.trim(),
+      privateKey: input.privateKey.trim(),
+      chainId: verified.chainId,
+      address: verified.address,
+    };
+    if (adapter.connected) await adapter.disconnect();
+    saveWebWalletSettings(next);
+    setWebSettings(next);
+    setWebSession(session);
+    return verified;
+  }
+
+  async function signOut() {
+    if (mode === "web") {
+      const next: WebWalletSettings = {
+        enabled: false,
+        rpcUrl: webSettings.rpcUrl,
+        rpcApiKey: "",
+        privateKey: "",
+        chainId: null,
+        address: "",
+      };
+      saveWebWalletSettings(next);
+      setWebSettings(next);
+      setWebSession(null);
+      return;
+    }
+    await adapter.disconnect();
+  }
 
   async function submitEntry(moduleName: string, functionName: string, args: unknown[]) {
     if (!settings.moduleAddress) throw new Error("Set the published module address");
@@ -78,6 +132,8 @@ export function ChainWalletProvider({ children }: { children: ReactNode }) {
       connected: mode === "web" ? Boolean(webSession) : adapter.connected,
       mode,
       name: mode === "web" ? "Web Wallet" : adapter.wallet?.name ?? null,
+      activateWebWallet,
+      signOut,
       submitEntry,
     }}>
       {children}

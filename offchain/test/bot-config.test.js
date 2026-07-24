@@ -46,6 +46,16 @@ test("requires an explicit Devnet live confirmation", () => {
   );
 });
 
+test("requires the active deployment chain ID in Devnet live mode", () => {
+  assert.throws(
+    () => loadBotConfig({
+      BOT_MODE: "live",
+      BOT_CONFIRM_LIVE: "DEVNET_ONLY",
+    }),
+    /BOT_CHAIN_ID from deployment\.json/,
+  );
+});
+
 test("accepts an explicitly confirmed Localnet live configuration", () => {
   const config = loadBotConfig({
     BOT_MODE: "live",
@@ -65,6 +75,7 @@ test("rejects a shared maker and taker key", () => {
     () => loadBotConfig({
       BOT_MODE: "live",
       BOT_CONFIRM_LIVE: "DEVNET_ONLY",
+      BOT_CHAIN_ID: "243",
       BOT_MODULE_ADDRESS: "0xcafe",
       BOT_MAKER_PRIVATE_KEY: "0x11",
       BOT_TAKER_PRIVATE_KEY: "0x11",

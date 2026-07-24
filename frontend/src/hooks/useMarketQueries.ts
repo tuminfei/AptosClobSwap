@@ -1,10 +1,21 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import type { DashboardWindow } from "../types";
 
 const live = { refetchInterval: 5_000, refetchIntervalInBackground: false, retry: 1 } as const;
 
 export function useMarkets(apiBase: string) {
   return useQuery({ queryKey: ["markets", apiBase], queryFn: () => api.markets(apiBase), staleTime: 30_000, refetchInterval: 30_000 });
+}
+
+export function useDashboard(apiBase: string, window: DashboardWindow) {
+  return useQuery({
+    queryKey: ["dashboard", apiBase, window],
+    queryFn: () => api.dashboard(apiBase, window),
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: false,
+    retry: 1,
+  });
 }
 
 export function useMarketStatus(apiBase: string, marketId: string) {
@@ -37,6 +48,15 @@ export function useVaultBalance(apiBase: string, owner: string | null, asset: st
     queryKey: ["vault-balance", apiBase, owner, asset],
     queryFn: () => api.vaultBalance(apiBase, owner!, asset),
     enabled: Boolean(enabled && owner && asset),
+    ...live,
+  });
+}
+
+export function useWalletBalances(apiBase: string, owner: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ["wallet-balances", apiBase, owner],
+    queryFn: () => api.walletBalances(apiBase, owner!),
+    enabled: Boolean(enabled && owner),
     ...live,
   });
 }

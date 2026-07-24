@@ -33,7 +33,7 @@ export function loadBotConfig(env = process.env) {
   const config = {
     mode,
     network,
-    chainId: integer(env, "BOT_CHAIN_ID", network === "devnet" ? 241 : 0),
+    chainId: integer(env, "BOT_CHAIN_ID", 0),
     restUrl: (env.BOT_REST_URL ?? "https://api.devnet.aptoslabs.com/v1").replace(/\/$/, ""),
     quoteApi: (env.BOT_QUOTE_API ?? "http://127.0.0.1:3000").replace(/\/$/, ""),
     moduleAddress: env.BOT_MODULE_ADDRESS ?? "0xcafe",
@@ -99,8 +99,8 @@ export function loadBotConfig(env = process.env) {
     if (env.BOT_CONFIRM_LIVE !== confirmation) {
       throw new Error(`Live ${network} mode requires BOT_CONFIRM_LIVE=${confirmation}`);
     }
-    if (network === "local" && config.chainId === 0) {
-      throw new Error("Live local mode requires BOT_CHAIN_ID");
+    if (config.chainId === 0) {
+      throw new Error(`Live ${network} mode requires BOT_CHAIN_ID from deployment.json`);
     }
     if (!/^0x[0-9a-fA-F]+$/.test(config.moduleAddress)) {
       throw new Error("Live mode requires BOT_MODULE_ADDRESS");

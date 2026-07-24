@@ -85,7 +85,7 @@ Live mode requires:
 - `BOT_MODE=live`
 - `BOT_NETWORK=devnet`
 - `BOT_CONFIRM_LIVE=DEVNET_ONLY`
-- `BOT_CHAIN_ID=241`
+- `BOT_CHAIN_ID=<current .devnet/deployment.json chainId>`
 - `BOT_MODULE_ADDRESS=<published Devnet address>`
 - `BOT_MAKER_PRIVATE_KEY=<private key>`
 - `BOT_TAKER_PRIVATE_KEY=<different private key>`

@@ -35,6 +35,11 @@ export interface DepthResponse {
   asks: DepthLevel[];
 }
 
+export interface BookSelection extends DepthLevel {
+  side: "asks" | "bids";
+  requestId: number;
+}
+
 export interface Trade {
   timestamp: string;
   side: "buy" | "sell";
@@ -47,6 +52,61 @@ export interface TradesResponse {
   ledgerVersion: string;
   marketId: string;
   trades: Trade[];
+}
+
+export type DashboardWindow = "24h" | "7d" | "all";
+
+export interface DashboardMarket extends Market {
+  tradeCount: number;
+  retainedTradeCount: number;
+  buyCount: number;
+  sellCount: number;
+  traderCount: number;
+  baseVolume: string;
+  quoteVolume: string;
+  lastPrice: string | null;
+  highPrice: string | null;
+  lowPrice: string | null;
+  changeBps: string;
+  lastTradeAt: string | null;
+  bestBid: string | null;
+  bestAsk: string | null;
+  spreadBps: string | null;
+  bidDepth: string;
+  askDepth: string;
+  bidLevels: number;
+  askLevels: number;
+  openOrderCount: number;
+  makerCount: number;
+}
+
+export interface DashboardTrade extends Trade {
+  marketId: string;
+  baseSymbol: string;
+  quoteSymbol: string;
+  user: string | null;
+  hash: string | null;
+}
+
+export interface DashboardResponse {
+  ledgerVersion: string;
+  generatedAt: string;
+  window: DashboardWindow;
+  windowStart: string | null;
+  summary: {
+    marketCount: number;
+    enabledMarketCount: number;
+    activeMarketCount: number;
+    liquidMarketCount: number;
+    totalTrades: number;
+    buyTrades: number;
+    sellTrades: number;
+    openOrders: number;
+    makerCount: number;
+    traderCount: number;
+  };
+  markets: DashboardMarket[];
+  recentTrades: DashboardTrade[];
 }
 
 export interface OpenOrder {
@@ -107,6 +167,22 @@ export interface VaultBalanceResponse {
   asset: string;
   available: string;
   reserved: string;
+}
+
+export interface WalletAssetBalance {
+  asset: string;
+  symbol: string;
+  decimals: number;
+  gasAsset: boolean;
+  wallet: string;
+  vaultAvailable: string;
+  vaultReserved: string;
+}
+
+export interface WalletPortfolioResponse {
+  owner: string;
+  generatedAt: string;
+  assets: WalletAssetBalance[];
 }
 
 export interface EntryData {

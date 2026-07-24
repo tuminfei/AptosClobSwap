@@ -1,12 +1,89 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { formatUnits, parseUnits } from "../../amount-utils.mjs";
 import { marketFundingAssets } from "../../maker-utils.mjs";
 import { useVaultBalance } from "../hooks/useMarketQueries";
-import { shortAddress } from "../lib/format";
+import { shortAddress, tokenMark } from "../lib/format";
 import { useChainWallet } from "../providers/ChainWalletProvider";
 import type { Market, VaultBalanceResponse } from "../types";
 import { DialogHeading, Modal } from "./Modal";
+
+type FundingAsset = {
+  key: string;
+  address: string;
+  symbol: string;
+  decimals: number;
+  marketIds: string[];
+  pairs: string[];
+};
+
+function assetKind(asset: FundingAsset) {
+  return asset.key === "0xa" && asset.symbol.toUpperCase() === "APT" ? "Native gas token" : "Fungible asset";
+}
+
+function AssetPicker({ assets, selected, onSelect }: {
+  assets: FundingAsset[];
+  selected: FundingAsset | null;
+  onSelect: (key: string) => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!pickerRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const closeWithEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeWithEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeWithEscape);
+    };
+  }, [menuOpen]);
+
+  return <div className="vault-asset-field">
+    <span>Token</span>
+    <div className="vault-asset-picker" ref={pickerRef}>
+      <button
+        className="vault-asset-trigger"
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={menuOpen}
+        aria-label={`Select token${selected ? `, ${selected.symbol}` : ""}`}
+        disabled={assets.length === 0}
+        onClick={() => setMenuOpen((value) => !value)}
+      >
+        {selected ? <>
+          <i>{tokenMark(selected.symbol)}</i>
+          <span><strong>{selected.symbol}</strong><small>{assetKind(selected)} · {selected.decimals} decimals</small></span>
+          <code>{shortAddress(selected.address)}</code>
+        </> : <span><strong>No supported tokens</strong><small>Create a market before funding the vault.</small></span>}
+        <b className="vault-asset-chevron" aria-hidden="true" />
+      </button>
+      {menuOpen && <div className="vault-asset-menu" role="listbox" aria-label="Supported tokens">
+        {assets.map((item) => <button
+          className={item.key === selected?.key ? "selected" : ""}
+          type="button"
+          role="option"
+          aria-selected={item.key === selected?.key}
+          key={item.key}
+          onClick={() => {
+            onSelect(item.key);
+            setMenuOpen(false);
+          }}
+        >
+          <i>{tokenMark(item.symbol)}</i>
+          <span><strong>{item.symbol}</strong><small>{assetKind(item)} · {item.decimals} decimals</small></span>
+          <code>{shortAddress(item.address)}</code>
+        </button>)}
+      </div>}
+    </div>
+  </div>;
+}
 
 export function FundDialog({ open, onClose, apiBase, markets, preferredAsset }: {
   open: boolean;
@@ -15,11 +92,11 @@ export function FundDialog({ open, onClose, apiBase, markets, preferredAsset }: 
   markets: Market[];
   preferredAsset: string | null;
 }) {
-  const assets = marketFundingAssets(markets) as Array<{ key: string; address: string; symbol: string; decimals: number; marketIds: string[]; pairs: string[] }>;
+  const assets = useMemo(() => marketFundingAssets(markets) as FundingAsset[], [markets]);
   const [mode, setMode] = useState<"deposit" | "withdraw">("deposit");
   const [assetKey, setAssetKey] = useState("");
   const [amount, setAmount] = useState("");
-  const [message, setMessage] = useState("Deposits are shared by every market using this token.");
+  const [message, setMessage] = useState("Vault balances are tracked separately for each token.");
   const [submitting, setSubmitting] = useState(false);
   const wallet = useChainWallet();
   const queryClient = useQueryClient();
@@ -32,8 +109,8 @@ export function FundDialog({ open, onClose, apiBase, markets, preferredAsset }: 
     if (!open) return;
     const selected = assets.find((asset) => asset.address.toLowerCase() === preferredAsset?.toLowerCase()) ?? assets[0];
     setAssetKey(selected?.key ?? "");
-    setMessage("Vault funds are shared by every market using the selected token.");
-  }, [open, preferredAsset, markets.length]);
+    setMessage("Select a token to manage its available and locked vault balance.");
+  }, [open, preferredAsset, assets]);
 
   useEffect(() => {
     setAmount("");
@@ -59,6 +136,7 @@ export function FundDialog({ open, onClose, apiBase, markets, preferredAsset }: 
         available: (BigInt(current.available) + (mode === "deposit" ? BigInt(rawAmount) : -BigInt(rawAmount))).toString(),
       } : current);
       await queryClient.invalidateQueries({ queryKey: ["vault-balance", apiBase, wallet.account, asset.address] });
+      await queryClient.invalidateQueries({ queryKey: ["wallet-balances", apiBase, wallet.account] });
       setMessage(mode === "deposit"
         ? `${amount} ${asset.symbol} deposited into the trading vault.`
         : `${amount} ${asset.symbol} withdrawn to ${shortAddress(wallet.account ?? "")}.`);
@@ -74,9 +152,9 @@ export function FundDialog({ open, onClose, apiBase, markets, preferredAsset }: 
   }
 
   return <Modal open={open} onClose={onClose} className="vault-dialog"><form onSubmit={submit}>
-    <DialogHeading title="Trading vault" description={`Manage tokens supported by ${markets.length} market${markets.length === 1 ? "" : "s"}.`} onClose={onClose} />
+    <DialogHeading title="Trading vault" description={`Manage ${assets.length} supported token${assets.length === 1 ? "" : "s"}.`} onClose={onClose} />
     <div className="segmented vault-tabs" role="tablist" aria-label="Vault action"><button className={mode === "deposit" ? "active" : ""} type="button" role="tab" aria-selected={mode === "deposit"} onClick={() => setMode("deposit")}>Deposit</button><button className={mode === "withdraw" ? "active" : ""} type="button" role="tab" aria-selected={mode === "withdraw"} onClick={() => setMode("withdraw")}>Withdraw</button></div>
-    <label className="field"><span>Asset</span><select value={assetKey} onChange={(event) => setAssetKey(event.target.value)}>{assets.map((item) => <option value={item.key} key={item.key}>{item.symbol} · {item.marketIds.length > 1 ? `${item.marketIds.length} markets` : item.pairs[0]}</option>)}</select></label>
+    <AssetPicker assets={assets} selected={asset} onSelect={setAssetKey} />
     <section className="vault-balance-summary" aria-label="Current vault balance">
       <div><span>Available</span><strong>{asset && balance.data ? formatUnits(available, asset.decimals) : "-"}<small>{asset?.symbol}</small></strong></div>
       <div><span>Locked in orders</span><strong>{asset && balance.data ? formatUnits(reserved, asset.decimals) : "-"}<small>{asset?.symbol}</small></strong></div>
@@ -84,7 +162,7 @@ export function FundDialog({ open, onClose, apiBase, markets, preferredAsset }: 
       {balance.isFetching && balance.data && <span className="vault-sync">Syncing</span>}
     </section>
     {mode === "withdraw" && <div className="vault-destination"><span>Withdraw to connected wallet</span><strong>{wallet.account ?? "Connect a wallet first"}</strong></div>}
-    <label className="field"><span>{mode === "deposit" ? "Deposit amount" : "Withdrawal amount"}</span><div className="amount-with-action"><input value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} placeholder="0.00" />{mode === "withdraw" && <button type="button" disabled={!balance.data || available === 0n} onClick={() => asset && setAmount(formatUnits(available, asset.decimals))}>Max</button>}</div></label>
+    <label className="field"><span id="vault-amount-label">{mode === "deposit" ? "Deposit amount" : "Withdrawal amount"}</span><div className="amount-with-action"><input aria-labelledby="vault-amount-label" value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} placeholder="0.00" />{mode === "withdraw" && <button type="button" disabled={!balance.data || available === 0n} onClick={() => asset && setAmount(formatUnits(available, asset.decimals))}>Max</button>}</div></label>
     {balance.error && <p className="faucet-message error">Unable to read Vault balance: {balance.error.message}</p>}
     <p className={`faucet-message${/failed|insufficient|only|cannot|select/i.test(message) ? " error" : /deposited|withdrawn/i.test(message) ? " ok" : ""}`}>{message}</p>
     <button className={`button submit-button ${mode === "deposit" ? "primary" : "withdraw-button"}`} type="submit" disabled={!wallet.connected || !asset || submitting || (mode === "withdraw" && !balance.data)}>{submitting ? mode === "deposit" ? "Depositing..." : "Withdrawing..." : mode === "deposit" ? "Deposit to trading vault" : "Withdraw to wallet"}</button>

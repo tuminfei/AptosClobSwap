@@ -5,7 +5,7 @@ import { ChainProjection } from "../src/chain-projection.js";
 const moduleAddress = "0xcafe";
 const marketAddress = "0xbeef";
 
-function orderEvent(version, orderId, { isBid, price, remaining, status = "OPEN" }) {
+function orderEvent(version, orderId, { isBid, price, remaining, sizeDelta = 0, isTaker = false, parent = moduleAddress, status = "OPEN" }) {
   return {
     type: "user_transaction",
     version: String(version),
@@ -15,14 +15,15 @@ function orderEvent(version, orderId, { isBid, price, remaining, status = "OPEN"
     events: [{
       type: "0x7::market_types::OrderEvent",
       data: {
-        parent: moduleAddress,
+        parent,
         market: marketAddress,
         order_id: orderId,
         user: "0xa11ce",
         is_bid: isBid,
-        is_taker: false,
+        is_taker: isTaker,
         price: String(price),
         remaining_size: String(remaining),
+        size_delta: String(sizeDelta),
         status: { __variant__: status },
       },
     }],
@@ -99,6 +100,48 @@ test("projects recent swaps with an average execution price", () => {
   assert.equal(trade.side, "buy");
   assert.equal(trade.price, "210");
   assert.equal(trade.baseAmount, "10");
+});
+
+test("projects crossing limit-order fills from maker OrderEvent data", () => {
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "http://localhost:8080/v1",
+    market: { id: "0", engineAddress: marketAddress, priceScale: "100", lotSize: "10", feeBps: "30" },
+  });
+  projection.applyTransactions([
+    placedOrderEvent(1, "7", {
+      clientOrderId: "maker-ask-7",
+      isBid: false,
+      price: 210,
+      remaining: 100,
+    }),
+    orderEvent(2, "7", {
+      isBid: false,
+      price: 210,
+      remaining: 60,
+      sizeDelta: 40,
+      parent: "0xb0b",
+      status: "FILLED",
+    }),
+  ]);
+
+  const snapshot = projection.currentSnapshot();
+  assert.deepEqual(snapshot.market.asks, [{ price: "210", size: "60" }]);
+  assert.deepEqual(snapshot.trades["0"], [{
+    version: "2",
+    hash: "0x2",
+    timestamp: "2000000",
+    orderId: "7",
+    marketId: "0",
+    user: "0xb0b",
+    side: "buy",
+    exactOut: false,
+    price: "210",
+    baseAmount: "40",
+    quoteAmount: "84",
+    feeAmount: "0",
+    fillCount: "1",
+  }]);
 });
 
 test("projects open user orders with client IDs and live remaining size", () => {
@@ -192,6 +235,54 @@ test("bounds initial transaction history and sends the configured API key", asyn
   await projection.sync();
   assert.equal(requests[1].url, "http://localhost:8080/v1/transactions?start=49901&limit=100");
   assert.equal(requests[0].options.headers.authorization, "Bearer test-key");
+});
+
+test("uses the Indexer contract transaction stream instead of scanning all Devnet transactions", async () => {
+  const requests = [];
+  const transactions = new Map([
+    ["150", placedOrderEvent(150, "7", {
+      clientOrderId: "indexed-bid",
+      isBid: true,
+      price: 190,
+      remaining: 100,
+    })],
+    ["200", placedOrderEvent(200, "8", {
+      clientOrderId: "indexed-ask",
+      isBid: false,
+      price: 210,
+      remaining: 50,
+    })],
+  ]);
+  const projection = new ChainProjection({
+    moduleAddress,
+    restUrl: "https://api.devnet.aptoslabs.com/v1",
+    network: "devnet",
+    markets: [{ id: "0", engineAddress: marketAddress }],
+    ledgerVersion: "100",
+    apiKey: "test-key",
+  }, async (url, options = {}) => {
+    requests.push({ url, options });
+    if (url.endsWith("/v1")) {
+      return new Response(JSON.stringify({ ledger_version: "500" }), { status: 200 });
+    }
+    if (url.endsWith("/graphql")) {
+      const request = JSON.parse(options.body);
+      assert.equal(request.variables.address, moduleAddress);
+      assert.equal(request.variables.after, "100");
+      return new Response(JSON.stringify({
+        data: { user_transactions: [{ version: 150 }, { version: 200 }] },
+      }), { status: 200 });
+    }
+    const version = url.split("/").at(-1);
+    return new Response(JSON.stringify(transactions.get(version)), { status: 200 });
+  });
+
+  await projection.sync();
+  const snapshot = projection.currentSnapshot();
+  assert.deepEqual(snapshot.market.bids, [{ price: "190", size: "100" }]);
+  assert.deepEqual(snapshot.market.asks, [{ price: "210", size: "50" }]);
+  assert.equal(requests.some(({ url }) => url.includes("/transactions?start=")), false);
+  assert.equal(requests.find(({ url }) => url.endsWith("/graphql")).options.headers.authorization, "Bearer test-key");
 });
 
 test("does not skip unprocessed transactions after the initial sync", async () => {

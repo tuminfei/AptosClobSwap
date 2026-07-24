@@ -57,6 +57,19 @@ test("removes orders cancelled by client order ID", () => {
   assert.deepEqual(projectOwnerOrders([cancelled, placed(10, "7", "maker-7")], moduleAddress, "2", owner), []);
 });
 
+test("removes an order closed by the shared market engine event", () => {
+  const cancelled = transaction(11, [{
+    type: "0x7::market_types::OrderEvent",
+    data: {
+      order_id: "7",
+      user: owner,
+      remaining_size: "0",
+      status: { __variant__: "CANCELLED" },
+    },
+  }]);
+  assert.deepEqual(projectOwnerOrders([cancelled, placed(10, "7", "maker-7")], moduleAddress, "2", owner), []);
+});
+
 test("keeps markets and owners isolated", () => {
   assert.deepEqual(projectOwnerOrders([placed(10, "7", "maker-7")], moduleAddress, "1", owner), []);
   assert.deepEqual(projectOwnerOrders([placed(10, "7", "maker-7")], moduleAddress, "2", "0xb0b"), []);

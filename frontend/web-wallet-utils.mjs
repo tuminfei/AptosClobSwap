@@ -20,7 +20,9 @@ export function webWalletNetworkAcceptsChainId(network, chainId) {
 }
 
 export function webWalletMaxGasAmount(functionId) {
-  return String(functionId).endsWith("::token_factory::create_apt_market")
+  const value = String(functionId);
+  return value.endsWith("::token_factory::create_apt_market")
+    || value.endsWith("::token_factory::create_token_and_apt_market")
     ? 1_000_000
     : 200_000;
 }
@@ -56,7 +58,7 @@ export function createWebWalletSessionWithSdk(
     testnet: Network.TESTNET,
     devnet: Network.DEVNET,
     mainnet: Network.MAINNET,
-    local: Network.LOCAL,
+    local: Network.CUSTOM,
   };
   const sdkNetwork = sdkNetworks[network];
   if (!sdkNetwork) throw new Error(`Unsupported Web Wallet network: ${network}`);
@@ -77,7 +79,9 @@ export function createWebWalletSessionWithSdk(
     account,
     address: account.accountAddress.toString(),
     aptos: new Aptos(config),
+    network,
     rpcUrl: normalizedRpcUrl,
+    simulationTimeoutMs: network === "local" ? 2_000 : 15_000,
   };
 }
 
@@ -103,11 +107,21 @@ export async function submitWebWalletEntry(session, transactionInput) {
   let simulationSkipped = null;
   let simulationPayload = webWalletSimulationPayload(session, transactionInput, transaction);
   console.info("[Web Wallet] simulate payload", simulationPayload);
+  let simulationTimer;
   try {
-    [simulation] = await session.aptos.transaction.simulate.simple({
-      signerPublicKey: session.account.publicKey,
-      transaction,
-    });
+    [simulation] = await Promise.race([
+      session.aptos.transaction.simulate.simple({
+        signerPublicKey: session.account.publicKey,
+        transaction,
+      }),
+      new Promise((_, reject) => {
+        simulationTimer = setTimeout(() => {
+          const error = new Error(`Web Wallet simulation timed out after ${session.simulationTimeoutMs ?? 15_000} ms`);
+          error.name = "TimeoutError";
+          reject(error);
+        }, session.simulationTimeoutMs ?? 15_000);
+      }),
+    ]);
   } catch (error) {
     const recoverable = isRecoverableSimulationError(error);
     console.error("[Web Wallet] simulation request failed", {
@@ -123,6 +137,8 @@ export async function submitWebWalletEntry(session, transactionInput) {
     transaction = await session.aptos.transaction.build.simple(buildInput);
     simulationPayload = webWalletSimulationPayload(session, transactionInput, transaction);
     console.info("[Web Wallet] rebuilt payload after simulation failure", simulationPayload);
+  } finally {
+    clearTimeout(simulationTimer);
   }
   if (!simulation?.success) {
     if (!simulationSkipped) {

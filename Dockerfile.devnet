@@ -1,0 +1,41 @@
+ARG NODE_IMAGE=node:24-alpine
+
+FROM ${NODE_IMAGE} AS frontend-build
+WORKDIR /workspace/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run check && npm run build
+
+FROM ${NODE_IMAGE} AS offchain-dependencies
+WORKDIR /workspace/offchain
+COPY offchain/package.json offchain/package-lock.json ./
+RUN npm ci --omit=dev
+
+FROM ${NODE_IMAGE} AS backend
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3000
+WORKDIR /app/offchain
+COPY --from=offchain-dependencies /workspace/offchain/node_modules ./node_modules
+COPY offchain/package.json ./
+COPY offchain/src ./src
+COPY offchain/bot ./bot
+COPY offchain/data ./data
+COPY docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint
+COPY --from=frontend-build /workspace/frontend/dist /app/frontend/dist
+RUN mkdir -p /app/offchain/state \
+    && chmod 0755 /usr/local/bin/backend-entrypoint \
+    && chown -R node:node /app
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=6 \
+  CMD node -e "fetch('http://127.0.0.1:3000/health').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"
+ENTRYPOINT ["/usr/local/bin/backend-entrypoint"]
+CMD ["node", "src/server.js"]
+
+FROM nginx:1.27-alpine AS frontend
+COPY docker/devnet-nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=frontend-build /workspace/frontend/dist /usr/share/nginx/html
+EXPOSE 80
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 \
+  CMD wget -q -O /dev/null http://127.0.0.1/health || exit 1

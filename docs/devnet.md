@@ -2,7 +2,7 @@
 
 ## Network status
 
-Last checked: 2026-07-13
+Last checked: 2026-07-24
 
 Aptos CLOB Swap depends on `0x5::aptos_trading` and the `0x7::aptos_experimental` market modules. Devnet currently exposes every required module and public function and is the supported public network for wallet integration. Testnet and Mainnet currently lack the required `0x7` modules.
 
@@ -19,7 +19,9 @@ source .devnet/profile.env
 ./scripts/devnet-deploy.sh --no-fund
 ```
 
-The first command verifies Devnet Chain ID `241` and all imported `0x5` and `0x7` ABIs without creating a profile or submitting a transaction. Continue only when it reports `Result: COMPATIBLE`.
+The first command reads the current official Devnet chain ID and verifies all
+imported `0x5` and `0x7` ABIs without creating a profile or submitting a
+transaction. Continue only when it reports `Result: COMPATIBLE`.
 
 `devnet-init.sh` creates or reuses the isolated profile, prints its public address, requests Faucet APT only when its balance is below the configured minimum, and writes `.devnet/profile.env`. The environment file contains paths, endpoints, profile name, and public address; it never contains the private key.
 
@@ -77,7 +79,9 @@ The default profile is `aptos-clob-swap-devnet`. To use an existing profile dire
   --no-fund
 ```
 
-The profile must contain a private key. The script explicitly passes the selected REST URL and independently rejects endpoints whose chain ID is not `241`.
+The profile must contain a private key. The script explicitly passes the
+selected REST URL and independently rejects custom endpoints whose chain ID
+does not match the current official Devnet.
 
 For a new profile backed by an existing key, use a key file instead of placing a raw private key in shell history:
 
@@ -86,7 +90,12 @@ For a new profile backed by an existing key, use a key file instead of placing a
   --private-key-file /secure/path/devnet-publisher.key
 ```
 
-If Faucet funding is rate-limited, fund the publisher manually and rerun with `--no-fund`. `FAUCET_AUTH_TOKEN` and `NODE_API_KEY` are honored by the Aptos CLI. Custom providers can be selected with `--rest-url`, but they must report Chain ID `241` and pass the same ABI gate.
+If Faucet funding is rate-limited, fund the publisher manually and rerun with
+`--no-fund`. `FAUCET_AUTH_TOKEN` and `NODE_API_KEY` are honored by the Aptos
+CLI. Custom providers can be selected with `--rest-url`, but they must report
+the current official Devnet chain ID and pass the same ABI gate. Set
+`APTOS_DEVNET_CHAIN_ID` to pin an expected ID in CI; a Devnet reset then fails
+closed until the release configuration is deliberately updated.
 
 ## Script configuration
 
@@ -100,6 +109,7 @@ The script accepts these environment overrides:
 | `APTOS_DEVNET_PROFILE` | CLI profile name |
 | `APTOS_DEVNET_PROFILE_DIR` | Directory containing `.aptos/config.yaml` |
 | `APTOS_DEVNET_PRIVATE_KEY_FILE` | Key file used when creating a profile |
+| `APTOS_DEVNET_CHAIN_ID` | Optional expected Devnet chain ID pin |
 | `APTOS_DEVNET_ENV_FILE` | Safe profile environment output path |
 | `APTOS_DEVNET_DEPLOYMENT_FILE` | Deployment JSON output path |
 | `APTOS_DEVNET_FUND_AMOUNT` | Faucet amount in octas |
@@ -122,6 +132,17 @@ safe profile environment when present, installs missing off-chain and frontend
 dependencies, builds the frontend, and starts the combined API/UI server at
 `http://127.0.0.1:3000`. Use `--install` to force a clean dependency install or
 `--port <port>` to select another port.
+
+For the recommended container deployment, keep publication on the host and run
+the frontend/backend as separate Docker services:
+
+```bash
+./scripts/devnet-docker-deploy.sh
+```
+
+Use `./scripts/devnet-docker-start.sh` to reuse an existing publication.
+Architecture, secret handling, Bot startup, verification, and operations are
+documented in `docs/devnet-docker.md`.
 
 To run the complete compatibility-check, profile initialization, publication,
 verification, and application startup workflow with one command:

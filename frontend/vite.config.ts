@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +11,12 @@ export default defineConfig({
       "/v1": "http://127.0.0.1:3000",
       "/health": "http://127.0.0.1:3000",
     },
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: "./src/test/setup.ts",
+    restoreMocks: true,
+    clearMocks: true,
   },
   build: {
     target: "es2022",

@@ -21,6 +21,10 @@ The script performs these steps:
 6. Writes `.localnet/deployment.json` and starts the application on port 3000.
 7. Creates funded maker/taker accounts and starts the live liquidity and random-trade Bot.
 
+Missing npm dependencies are installed from the lockfiles with the local cache
+preferred and up to three attempts. Set `APTOS_LOCAL_NPM_INSTALL_ATTEMPTS` to
+change that retry limit when working behind an unreliable proxy.
+
 ## Create additional test markets
 
 With Localnet deployed, run the interactive market creator:
@@ -109,6 +113,15 @@ never be used on Devnet, Testnet, or Mainnet.
 
 The Bot log is `.localnet/bot.stdout.log`. Its generated maker/taker credentials
 are local-only and stored in `.localnet/bot.env` with mode `0600`.
+
+Run the complete real Web Wallet and page interaction suite with:
+
+```bash
+./scripts/test-local-web-wallet.sh
+```
+
+See `docs/local-web-wallet-testing.md` for the operation matrix, page-only
+command, fresh-chain options, and manual **Activate Web Wallet** settings.
 
 By default, a stopped Localnet is reset on startup to avoid stale ledger-time
 failures. Set `APTOS_LOCALNET_FORCE_RESTART=0` to preserve an existing node

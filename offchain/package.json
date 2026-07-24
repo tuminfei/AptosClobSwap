@@ -6,10 +6,12 @@
   "scripts": {
     "build:frontend": "npm --prefix ../frontend run build",
     "check:frontend": "npm --prefix ../frontend run check",
+    "test:frontend": "npm --prefix ../frontend test",
+    "test:local:web-wallet": "node scripts/local-web-wallet-e2e.js",
     "bot": "node bot/bot.js",
     "check:network": "node scripts/check-network-deps.js",
     "start": "npm run build:frontend && node src/server.js",
-    "test": "node --test && npm run check:frontend && npm run build:frontend"
+    "test": "node --test && npm run test:frontend && npm run check:frontend && npm run build:frontend"
   },
   "dependencies": {
     "@aptos-labs/ts-sdk": "5.2.1",

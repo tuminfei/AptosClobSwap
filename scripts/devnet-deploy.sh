@@ -5,6 +5,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$PROJECT_DIR/../.." && pwd)"
+# shellcheck source=devnet-network.sh
+source "$SCRIPT_DIR/devnet-network.sh"
 
 if [[ -n "${APTOS_BIN:-}" ]]; then
   APTOS_BIN="$APTOS_BIN"
@@ -46,6 +48,7 @@ Environment overrides:
   APTOS_BIN, APTOS_DEVNET_REST_URL, APTOS_DEVNET_FAUCET_URL,
   APTOS_DEVNET_PROFILE, APTOS_DEVNET_PROFILE_DIR,
   APTOS_DEVNET_PRIVATE_KEY_FILE, APTOS_DEVNET_DEPLOYMENT_FILE,
+  APTOS_DEVNET_CHAIN_ID,
   APTOS_DEVNET_FUND_AMOUNT, APTOS_DEVNET_GAS_PRICE, APTOS_DEVNET_MAX_GAS,
   FAUCET_AUTH_TOKEN, NODE_API_KEY
 EOF
@@ -93,10 +96,7 @@ ledger_info="$(curl -fsS --max-time 15 "$REST_URL")" || {
   exit 1
 }
 chain_id="$(jq -r '.chain_id // empty' <<<"$ledger_info")"
-if [[ "$chain_id" != "241" ]]; then
-  echo "Refusing to publish: expected Aptos Devnet chain ID 241, received ${chain_id:-unknown}." >&2
-  exit 1
-fi
+resolve_devnet_chain_id "$REST_URL" "$chain_id"
 
 if ! node "$PROJECT_DIR/offchain/scripts/check-network-deps.js" --url "$REST_URL"; then
   cat >&2 <<'EOF'
@@ -242,13 +242,14 @@ jq -n \
   --arg profile "$PROFILE" \
   --arg ledgerVersion "$ledger_version" \
   --arg marketCount "$market_count" \
+  --argjson chainId "$DEVNET_CHAIN_ID" \
   '{
     configured: true,
     network: "devnet",
     moduleAddress: $moduleAddress,
     restUrl: $restUrl,
     faucetUrl: $faucetUrl,
-    chainId: 241,
+    chainId: $chainId,
     ledgerVersion: $ledgerVersion,
     profile: $profile,
     marketCount: $marketCount,

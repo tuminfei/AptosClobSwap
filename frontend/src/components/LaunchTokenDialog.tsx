@@ -30,6 +30,7 @@ export function LaunchTokenDialog({ open, onClose, apiBase }: { open: boolean; o
     await wallet.submitEntry("token_factory", "create_apt_market", [value.tokenId, value.priceScale, value.tickSize, value.lotSize, value.feeBps]);
     setPending(null);
     await queryClient.invalidateQueries({ queryKey: ["markets", apiBase] });
+    await queryClient.invalidateQueries({ queryKey: ["wallet-balances", apiBase, wallet.account] });
     setMessage(`Token ${value.tokenId} and market ${value.marketId} created successfully.`);
   }
 

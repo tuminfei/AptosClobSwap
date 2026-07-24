@@ -4,7 +4,7 @@ import { saveAppSettings, saveWebWalletSettings, type WebWalletSettings } from "
 import { useConfig } from "../providers/ConfigProvider";
 import { Modal, DialogHeading } from "./Modal";
 
-export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsDialog({ open, onClose, onOpenWallet, reload = () => window.location.reload() }: { open: boolean; onClose: () => void; onOpenWallet?: () => void; reload?: () => void }) {
   const { settings } = useConfig();
   const [moduleAddress, setModuleAddress] = useState(settings.moduleAddress);
   const [apiBase, setApiBase] = useState(settings.apiBase);
@@ -38,7 +38,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       saveAppSettings(nextApp);
       saveWebWalletSettings(nextWeb);
       setMessage("Settings verified. Reloading the frontend...");
-      window.location.reload();
+      reload();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save settings");
     }
@@ -48,10 +48,14 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
     <Modal open={open} onClose={onClose}>
       <form onSubmit={save}>
         <DialogHeading title="Connection settings" onClose={onClose} />
+        <section className="wallet-signin-callout">
+          <div><span className="web-wallet-mark">WW</span><span><strong>Need Web Wallet?</strong><small>Connect with an extension or enter an Ed25519 test key from the Wallet screen.</small></span></div>
+          {onOpenWallet && <button className="button secondary" type="button" onClick={onOpenWallet}>Open wallet sign-in</button>}
+        </section>
         <label className="field"><span>Module address</span><input value={moduleAddress} onChange={(e) => setModuleAddress(e.target.value)} placeholder="0x..." /></label>
         <label className="field"><span>Quote API</span><input value={apiBase} onChange={(e) => setApiBase(e.target.value)} /></label>
         <label className="field"><span>Wallet network</span><select value={network} onChange={(e) => setNetwork(e.target.value as typeof network)}><option value="testnet">Testnet</option><option value="devnet">Devnet</option><option value="mainnet">Mainnet</option><option value="local">Local</option></select></label>
-        <label className="check-control web-wallet-toggle"><input type="checkbox" checked={web.enabled} onChange={(e) => setWeb({ ...web, enabled: e.target.checked })} /><span><strong>Activate Web Wallet</strong><small>Use a browser-stored private key instead of a wallet extension</small></span></label>
+        <label className="check-control web-wallet-toggle"><input type="checkbox" checked={web.enabled} onChange={(e) => setWeb({ ...web, enabled: e.target.checked })} /><span><strong>Use Web Wallet as active signer</strong><small>Advanced credential and RPC configuration</small></span></label>
         {web.enabled && <section className="web-wallet-settings">
           <div className="security-warning"><strong>Local testing only</strong><span>The private key is stored unencrypted in this browser origin. Never use a valuable account.</span></div>
           <label className="field"><span>Web Wallet RPC URL</span><input type="url" value={web.rpcUrl} onChange={(e) => setWeb({ ...web, rpcUrl: e.target.value })} placeholder="https://api.devnet.aptoslabs.com/v1" /></label>
