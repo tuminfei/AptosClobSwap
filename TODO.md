@@ -113,6 +113,12 @@ Evidence and remaining production follow-ups are recorded in `docs/security-revi
 - [x] Event data does not imply success before settlement succeeds.
 - [x] All admin capabilities are explicitly stored and access-controlled.
 - [x] No framework or consensus-critical source is modified by this package.
+- [x] Document the minimal Aptos native 3/5 package deployment and Treasury
+  operating plan.
+- [ ] Rehearse a fresh Localnet publication from a 3/5 multisig, including a
+  protocol-fee claim and small APT/FA Treasury payouts.
+- [ ] Publish the audited Devnet canary from a 3/5 multisig and archive the
+  proposal payload hashes, approvals, execution hashes, and reconciliation.
 
 ## Milestone 8: Trading And Liquidity Bot
 

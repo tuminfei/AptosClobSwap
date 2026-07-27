@@ -394,6 +394,8 @@ All chain-sized integers in the API are decimal strings. `NODE_API_KEY`/`APTOS_A
 - `docs/implementation-plan.md`: milestone breakdown.
 - `docs/events.md`: stable event schemas and indexer guidance.
 - `docs/security-review.md`: MVP security invariants, evidence, and follow-up work.
+- `docs/multisig.md`: minimal Aptos native 3/5 package deployment, upgrade,
+  protocol-fee custody, Treasury payout, and emergency-operation plan.
 - `docs/meme-v2-security-audit.md`: Meme V2 package-wide audit scope, capability custody, source-hash gate, and external review checklist.
 - `docs/meme-v2-devnet-canary.md`: restricted Devnet canary policy, two-phase creation window, and required evidence.
 - `docs/meme-v2-recovery.md`: read-only status, guarded containment/recovery, Adapter revocation, and projection rebuild reconciliation.

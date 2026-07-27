@@ -85,7 +85,7 @@ export function App() {
     {view === "dashboard"
       ? <MarketsDashboard apiBase={settings.apiBase} onSelectMarket={openMarket} />
       : view === "guide"
-      ? <TradingGuide network={settings.network} hasMarket={false} onWallet={() => setModal("wallet")} onFaucet={() => setModal("faucet")} onFund={() => setModal("fund")} onLaunch={() => setModal("launch")} onTrade={() => setView("trade")} />
+      ? <TradingGuide network={settings.network} hasMarket={false} onWallet={() => setModal("wallet")} onFaucet={() => setModal("faucet")} onFund={() => setModal("fund")} onLaunch={() => setModal("launch")} onTrade={() => setView("trade")} onMeme={() => setView("memes")} />
       : <main className="empty-state"><strong>{markets.isPending ? "Loading markets" : "No markets published yet"}</strong><span>{markets.isPending ? "The terminal will appear as soon as market discovery completes." : "Launch a token and create its APT pair to begin trading."}</span><button className="button primary" type="button" onClick={() => setModal("launch")}>Launch token</button></main>}
     <StatusBar message={message} kind={kind} />
     <WalletDialog open={modal === "wallet"} onClose={() => setModal(null)} />
@@ -107,7 +107,7 @@ export function App() {
 
   if (view === "guide") return <div className="app-shell">
     <AppHeader view={view} onView={setView} marketId={market.id} markets={markets.data ?? []} onMarket={selectMarket} onModal={setModal} />
-    <TradingGuide network={settings.network} hasMarket onWallet={() => setModal("wallet")} onFaucet={() => setModal("faucet")} onFund={() => openFund()} onLaunch={() => setModal("launch")} onTrade={() => setView("trade")} />
+    <TradingGuide network={settings.network} hasMarket onWallet={() => setModal("wallet")} onFaucet={() => setModal("faucet")} onFund={() => openFund()} onLaunch={() => setModal("launch")} onTrade={() => setView("trade")} onMeme={() => setView("memes")} />
     <StatusBar message={message || "Trading guide ready"} kind={kind} />
     <WalletDialog open={modal === "wallet"} onClose={() => setModal(null)} />
     <SettingsDialog open={modal === "settings"} onClose={() => setModal(null)} onOpenWallet={() => setModal("wallet")} />

@@ -10,6 +10,7 @@ function renderGuide(options: { network?: "local" | "devnet"; hasMarket?: boolea
     onFund: vi.fn(),
     onLaunch: vi.fn(),
     onTrade: vi.fn(),
+    onMeme: vi.fn(),
   };
   render(<TradingGuide
     network={options.network ?? "local"}
@@ -24,7 +25,7 @@ describe("TradingGuide", () => {
     const user = userEvent.setup();
     const actions = renderGuide();
 
-    expect(screen.getByRole("heading", { name: "从钱包资产到链上成交" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "从资产准备到 CLOB 与 Meme 交易" })).toBeVisible();
     expect(screen.getByText("连接钱包", { selector: ".onboarding-track strong" })).toBeVisible();
     expect(screen.getByText("Vault Available", { selector: ".guide-flow-lane strong" })).toBeVisible();
 
@@ -40,11 +41,33 @@ describe("TradingGuide", () => {
     expect(actions.onTrade).toHaveBeenCalledOnce();
   });
 
-  it("adapts onboarding actions to network and market availability", () => {
+  it("explains the Meme launch, curve trade, and CLOB graduation path", async () => {
+    const user = userEvent.setup();
+    const actions = renderGuide();
+
+    await user.click(screen.getByRole("button", { name: "Meme Launch", pressed: false }));
+    expect(screen.getByRole("heading", { name: "创建 Meme 发射" })).toBeVisible();
+    expect(screen.getByText("供应量一次铸造")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /02 Meme 曲线交易/i }));
+    expect(screen.getByText(/Curve 买卖直接使用个人钱包/)).toBeVisible();
+    expect(screen.getByText("卖出仍可使用")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /03 毕业到 CLOB/i }));
+    expect(screen.getByText("创建 Meme / APT Market")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Meme 如何从曲线进入订单簿" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "查看毕业状态" }));
+    expect(actions.onMeme).toHaveBeenCalledOnce();
+  });
+
+  it("adapts onboarding actions to network and market availability", async () => {
+    const user = userEvent.setup();
     renderGuide({ network: "devnet", hasMarket: false });
 
     expect(screen.queryByRole("button", { name: "领取测试资产" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "等待市场创建" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /03Vault/i })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Meme Launch", pressed: false }));
+    expect(screen.getByRole("button", { name: "进入 Meme Launch" })).toBeEnabled();
   });
 });
