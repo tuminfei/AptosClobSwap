@@ -77,9 +77,21 @@ fi
 
 echo "Starting local Aptos CLOB Swap application..."
 (cd "$PROJECT_DIR/offchain" && npm run build:frontend)
+PROJECTION_SQLITE_PATH="${PROJECTION_SQLITE_PATH:-${MEME_SQLITE_PATH:-$LOCALNET_DIR/projections.sqlite}}"
+# local-dev.sh creates a fresh ledger, so its prior projection must not survive.
+rm -f \
+  "$PROJECTION_SQLITE_PATH" \
+  "$PROJECTION_SQLITE_PATH-wal" \
+  "$PROJECTION_SQLITE_PATH-shm" \
+  "$LOCALNET_DIR/meme-projection.sqlite" \
+  "$LOCALNET_DIR/meme-projection.sqlite-wal" \
+  "$LOCALNET_DIR/meme-projection.sqlite-shm"
 (
   cd "$PROJECT_DIR/offchain"
-  exec nohup env DEPLOYMENT_CONFIG="$DEPLOYMENT_FILE" node src/server.js
+  exec nohup env \
+    DEPLOYMENT_CONFIG="$DEPLOYMENT_FILE" \
+    PROJECTION_SQLITE_PATH="$PROJECTION_SQLITE_PATH" \
+    node src/server.js
 ) >"$LOCALNET_DIR/app.stdout.log" 2>&1 &
 app_pid=$!
 echo "$app_pid" >"$LOCALNET_DIR/app.pid"
@@ -95,11 +107,12 @@ echo "Preparing local Bot accounts and trading balances..."
 bot_prepare_output="$(node "$PROJECT_DIR/offchain/bot/prepare-local.js" \
   --deployment "$DEPLOYMENT_FILE" \
   --output "$BOT_ENV_FILE" \
-  --state "$BOT_STATE_FILE")"
+  --state "$BOT_STATE_FILE" \
+  --meme-state "$MEME_BOT_STATE_FILE")"
 bot_accounts="$(tail -n 1 <<<"$bot_prepare_output")"
 
-echo "Starting local trading and liquidity Bot..."
-rm -f "$BOT_STATE_FILE" "$LOCALNET_DIR/bot.stdout.log"
+echo "Starting local CLOB liquidity and Meme launch Bot workers..."
+rm -f "$BOT_STATE_FILE" "$MEME_BOT_STATE_FILE" "$LOCALNET_DIR/bot.stdout.log"
 (
   cd "$PROJECT_DIR/offchain"
   set -a
@@ -135,6 +148,7 @@ echo "  App: $APP_URL"
 echo "  REST: $REST_URL"
 echo "  Faucet: $FAUCET_URL"
 echo "  Module address: $module_address"
+echo "  Projection database: $PROJECTION_SQLITE_PATH"
 echo "  Bot maker: $(jq -r '.maker' <<<"$bot_accounts")"
 echo "  Bot taker: $(jq -r '.taker' <<<"$bot_accounts")"
 echo "  Bot log: $LOCALNET_DIR/bot.stdout.log"

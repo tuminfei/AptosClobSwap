@@ -31,10 +31,15 @@ The test suite grows with each milestone. Market config and vault accounting tes
 ## Suggested Command
 
 ```bash
-aptos move test --named-addresses aptos_clob_swap=<your_address>
+aptos move test --named-addresses aptos_clob_swap=<your_address>,aptos_meme_launch_v2=<your_address>
 ```
 
-Current baseline contains 38 Move test functions covering market creation and admin authorization, token publication/mint authority, atomic and split token/APT creation, checked math, deposit/withdraw, reserve/release and double-reserve prevention, full and partial settlement, idempotent cleanup, maker price improvement, order-size decrease, exact-in and exact-out IOC execution, exact-out rollback guarantees, order-ID and client-ID cancellation, batch placement/cancellation, self-trade prevention, slippage failure, empty-book failure, fail-closed settlement, Localnet Faucet behavior, and event decoding.
+Current baseline contains 99 Move test functions covering market creation and
+admin authorization, token publication/mint authority, atomic and split
+token/APT creation, checked math, deposit/withdraw, reserve/release and
+double-reserve prevention, settlement, IOC execution, cancellation, Localnet
+Faucet behavior, Meme fixed-supply creation, curve asset conservation,
+pause/recovery, atomic CLOB graduation, and post-graduation trading.
 
 Run the frontend component suite once or in watch mode from the package root:
 

@@ -16,6 +16,13 @@ The current implementation is a dynamic multi-market CLOB swap that supports:
 - Dynamic market discovery and search, order-book depth, recent trades, and KLineChart OHLCV candles.
 - A clearinghouse layer for balance checks, settlement, fee accounting, and cleanup callbacks.
 - Events and indexer-friendly state for quotes, fills, order status, and swap history.
+- A logically isolated `aptos_meme_launch_v2::*` module group for fixed-supply
+  Meme launches, bonding-curve trading, and atomic graduation into the CLOB.
+
+The CLOB and Meme modules are one `AptosClobSwap` Move package with one
+`Move.toml` and one published address. Meme sources live under
+`sources/aptos_meme_launch_v2/`; their separate module namespace keeps the
+domain boundary visible without creating a second Move project.
 
 ## Why CLOB Swap
 
@@ -27,6 +34,56 @@ Traditional AMM swaps price trades against a liquidity curve. This project inste
 - Partial fills are handled through IOC semantics.
 
 This makes the UI feel like a swap while the execution model remains a full on-chain order book.
+
+## Meme Launch V2
+
+Meme Launch V2 adds a governed token-launch lifecycle to the same product. A
+creator launches a fixed-supply Fungible Asset from an approved economic
+template, users trade it against APT on a bonding curve, and a successful
+launch graduates atomically into a normal Aptos CLOB Swap market.
+
+The launch and trading experience includes:
+
+- Governed templates for supply, virtual liquidity, graduation threshold,
+  curve fees, creator fees, CLOB precision, and initial liquidity allocation.
+- One-time fixed-supply minting with no persisted `MintRef`.
+- Exact-in curve buys and sells with checked integer math, slippage protection,
+  transaction deadlines, and isolated protocol/creator fee accounting.
+- Token transfers locked during curve trading and opened only after successful
+  CLOB graduation.
+- Permissionless graduation after the APT threshold is reached.
+- Atomic creation of the Meme/APT CLOB market, migration of remaining Meme and
+  APT liquidity into the Trading Vault, and placement of an aligned initial
+  four-bid/four-ask order ladder.
+- A unified frontend journey from Meme discovery and curve trading to the
+  graduated CLOB market, including lifecycle status, progress, reserves,
+  recent trades, quotes, and wallet balances.
+- An optional test Bot that creates disposable Meme tokens, performs seeded
+  random curve buys and sells, graduates successful launches, and rotates to a
+  newly created token.
+
+```mermaid
+flowchart LR
+  Template["Governance-approved template"] --> Create["Create fixed-supply Meme FA"]
+  Create --> Curve["CURVE_ACTIVE<br/>APT bonding-curve buy / sell"]
+  Curve --> Threshold{"Graduation APT<br/>threshold reached?"}
+  Threshold -->|No| Curve
+  Threshold -->|Yes| Paused["BUY_PAUSED<br/>sells remain available"]
+  Paused --> Graduate["Permissionless atomic graduation"]
+  Graduate --> Market["CLOB_ACTIVE<br/>Meme / APT market"]
+  Market --> Trade["Swap, maker orders,<br/>cancel and Vault withdrawal"]
+  Create -. no trades .-> Cancelled["CANCELLED<br/>supply and capabilities destroyed"]
+  Curve -. emergency action .-> Emergency["EMERGENCY_PAUSED"]
+  Emergency -. reviewed recovery .-> Restore["Restore saved pre-pause state"]
+  Restore --> Curve
+  Restore --> Paused
+```
+
+The global creation switch is disabled by default. Administrative launch
+templates, emergency controls, Adapter authorization, and fee claims require
+the configured governance signer. Production activation remains blocked until
+the independent security audit, restricted Devnet canary, recovery exercise,
+and final release approvals are complete.
 
 ## System Architecture
 
@@ -45,7 +102,7 @@ flowchart LR
     API["Node.js HTTP API"]
     Projection["ChainProjection<br/>market discovery + event projection"]
     Quote["BigInt quote engine<br/>depth / quote / OHLCV"]
-    Bot["Liquidity and test-trading bot"]
+    Bot["CLOB liquidity + Meme launch/test bots"]
   end
 
   subgraph Chain["Aptos on-chain execution"]
@@ -57,6 +114,9 @@ flowchart LR
     Clearing["swap_clearinghouse<br/>validation + settlement"]
     Vault["swap_vault<br/>available + reserved balances"]
     Events["swap_events<br/>stable indexer contract"]
+    MemeConfig["meme_config<br/>governed templates + Controller"]
+    Launchpad["meme_launchpad<br/>create + curve + graduation"]
+    MemeAdapter["meme_market_adapter<br/>narrow CLOB integration"]
   end
 
   subgraph Framework["Aptos framework dependencies"]
@@ -78,6 +138,7 @@ flowchart LR
   Bot -->|maker and test transactions| REST
   REST --> Factory
   REST --> Router
+  REST --> Launchpad
   REST -. registry views .-> Registry
   Factory -->|TOKEN/APT market registration| Registry
   Factory -->|initialize market engine| Router
@@ -88,6 +149,12 @@ flowchart LR
   Clearing --> Vault
   Router --> Events
   Clearing --> Events
+  Launchpad --> MemeConfig
+  Launchpad --> FA
+  Launchpad --> MemeAdapter
+  MemeAdapter --> Registry
+  MemeAdapter --> Router
+  MemeAdapter --> Vault
   Book --> Trading
   Vault --> FA
 ```
@@ -271,6 +338,20 @@ There are two consistency windows to keep in mind: transaction confirmation refl
 - `swap_events`: implemented; provides the stable product and indexer event contract.
 - `swap_math`: implemented; handles checked quote, fee, tick, and lot calculations.
 - `test_faucet`: implemented and used by Localnet automation; creates tBASE/tQUOTE and funds both wallet and trading-vault balances.
+- `meme_config`: implemented; stores the administrator, Controller Object,
+  creation switch, launch templates, and CLOB graduation templates.
+- `meme_registry`: implemented; assigns launch IDs and records deterministic
+  Launch, Metadata, and creator identities.
+- `meme_launchpad`: implemented; creates fixed-supply Meme assets, executes
+  curve buys/sells, handles pause and fee claims, and performs permissionless
+  atomic graduation.
+- `meme_market_adapter`: implemented; narrowly authorizes the Meme Controller
+  to create a CLOB market and deposit graduation liquidity.
+- `meme_curve_math` and `meme_graduation_math`: implemented; provide checked
+  curve quotes, fee conservation, fixed-point graduation pricing, and aligned
+  initial order construction.
+- `meme_events` and `meme_status`: implemented; define the stable Meme indexer
+  contract and explicit launch lifecycle states.
 
 ## Runtime Interfaces
 
@@ -278,7 +359,7 @@ The Node.js service serves the production frontend bundle and the current read A
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /health` | Service readiness |
+| `GET /health` | Service readiness and SQLite projection checkpoints/counts |
 | `GET /v1/config` | Active deployment metadata used by the frontend |
 | `GET /v1/markets` | Dynamically discovered markets and token metadata |
 | `GET /v1/factory/next-ids` | Next token and market IDs for the two-step launch flow |
@@ -290,6 +371,12 @@ The Node.js service serves the production frontend bundle and the current read A
 | `GET /v1/markets/{id}/candles` | Projected OHLCV candles |
 | `GET /v1/markets/{id}/quote` | Exact-in buy or sell quote |
 | `GET /v1/markets/{id}/quote/exact-out` | Fully fillable exact-out buy quote |
+| `GET /v1/memes` | Paginated Meme launches with optional lifecycle filter |
+| `GET /v1/memes/templates/{id}` | Governed launch and graduation template |
+| `GET /v1/memes/{id}` | Launch identity, curve state, metadata, and CLOB link |
+| `GET /v1/memes/{id}/quote` | On-chain curve buy or sell quote |
+| `GET /v1/memes/{id}/trades` | Recent projected curve trades |
+| `GET /v1/memes/{id}/progress` | Graduation progress and resulting market ID |
 
 All chain-sized integers in the API are decimal strings. `NODE_API_KEY`/`APTOS_API_KEY` is added only to the off-chain service's upstream Aptos requests and is never returned to the browser.
 
@@ -307,22 +394,30 @@ All chain-sized integers in the API are decimal strings. `NODE_API_KEY`/`APTOS_A
 - `docs/implementation-plan.md`: milestone breakdown.
 - `docs/events.md`: stable event schemas and indexer guidance.
 - `docs/security-review.md`: MVP security invariants, evidence, and follow-up work.
+- `docs/meme-v2-security-audit.md`: Meme V2 package-wide audit scope, capability custody, source-hash gate, and external review checklist.
+- `docs/meme-v2-devnet-canary.md`: restricted Devnet canary policy, two-phase creation window, and required evidence.
+- `docs/meme-v2-recovery.md`: read-only status, guarded containment/recovery, Adapter revocation, and projection rebuild reconciliation.
+- `docs/meme-v2-release.md`: readiness inventory plus the fail-closed final acceptance bundle, evidence contracts, approvals, and deterministic release digest.
 - `docs/devnet.md`: compatible-network publication and transaction examples.
 - `docs/devnet-docker.md`: host-side Devnet publication plus Docker frontend/backend/Bot operations.
 - `docs/network-compatibility.md`: automated dependency gate and public-network status.
-- `docs/bot.md`: dry-run and Devnet random-trade/liquidity Bot operations.
+- `docs/bot.md`: shared Bot architecture, CLOB liquidity testing, and automated
+  Meme launch/trade/graduation rotation.
 - `docs/local-development.md`: one-command Localnet deployment and startup.
 - `scripts/create-test-market.sh`: interactive and batch Token/APT market creation for multi-market testing.
+- `scripts/localnet-release.sh`: publish and verify the complete detached Localnet stack.
 - `scripts/devnet-init.sh`: secure Devnet profile creation, public-address output, Faucet funding, and balance verification.
-- `scripts/devnet-deploy.sh`: guarded Devnet profile, Faucet, compile, test, publish, and verification flow.
+- `scripts/devnet-deploy.sh`: low-level Devnet publication with mandatory offline audit admission.
+- `scripts/devnet-release.sh`: canonical audited Devnet publication, Meme initialization, verification, and optional runtime startup.
 - `scripts/devnet-start.sh`: validate and start an existing Devnet deployment with the combined API and frontend.
-- `scripts/devnet-redeploy.sh`: one-command Devnet compatibility check, initialization, publication, verification, and startup.
-- `scripts/devnet-docker-deploy.sh`: publish on the host, build containers, start the stack, and verify it.
 - `scripts/devnet-docker-start.sh`: start separate frontend/backend containers from an existing deployment.
 - `scripts/devnet-docker-stop.sh`: stop Docker services and optionally remove Bot state.
-- `scripts/devnet-docker-verify.sh`: verify the proxied application, chain ID, module, and market discovery.
-- `offchain/`: Node.js read API, bounded chain projection, BigInt quote/depth engine, Bot, OpenAPI file, and PostgreSQL schema.
-- `offchain/bot/`: dry-run and Devnet live liquidity/test-trading Bot.
+- `scripts/devnet-docker-verify.sh`: verify the application, chain ID, CLOB/Meme modules, safety switches, and market discovery.
+- `offchain/`: Node.js read API, durable SQLite CLOB/Meme projections, BigInt
+  quote/depth engine, verified backup/restore CLI, Bot, OpenAPI file, and
+  PostgreSQL scale-out schema.
+- `offchain/bot/`: shared Aptos Bot runtime plus independent CLOB
+  liquidity/test-trading and Meme launch/curve/graduation workers.
 - `frontend/`: standalone React 19/TypeScript/Vite application with TanStack Query local updates, Aptos Wallet Adapter, KLineChart, Vault management, token launch, maker, cancellation, and depth interfaces.
 - `TODO.md`: actionable engineering backlog.
 - `CONTRIBUTING.md`: contribution rules for AI and human collaborators.
@@ -334,15 +429,15 @@ All chain-sized integers in the API are decimal strings. `NODE_API_KEY`/`APTOS_A
 From `aptos-move/aptos-clob-swap`:
 
 ```bash
-aptos move compile --named-addresses aptos_clob_swap=<your_address>
-aptos move test --named-addresses aptos_clob_swap=<your_address>
+aptos move compile --named-addresses aptos_clob_swap=<your_address>,aptos_meme_launch_v2=<your_address>
+aptos move test --named-addresses aptos_clob_swap=<your_address>,aptos_meme_launch_v2=<your_address>
 ```
 
 From the repository root, when using the Aptos Core toolchain or a locally built CLI:
 
 ```bash
-./target/debug/aptos move compile --package-dir aptos-move/aptos-clob-swap --named-addresses aptos_clob_swap=<your_address>
-./target/debug/aptos move test --package-dir aptos-move/aptos-clob-swap --named-addresses aptos_clob_swap=<your_address>
+./target/debug/aptos move compile --package-dir aptos-move/aptos-clob-swap --named-addresses aptos_clob_swap=<your_address>,aptos_meme_launch_v2=<your_address>
+./target/debug/aptos move test --package-dir aptos-move/aptos-clob-swap --named-addresses aptos_clob_swap=<your_address>,aptos_meme_launch_v2=<your_address>
 cargo test -p aptos-framework
 ```
 
@@ -374,15 +469,16 @@ npm --prefix frontend run dev
 
 Vite proxies `/v1` and `/health` to `http://127.0.0.1:3000`. Use `.localnet/deployment.json` instead when developing against Localnet.
 
-Run the complete local environment, publish the Move package, and serve the
-frontend at `http://127.0.0.1:3000`:
+Publish and verify a fresh complete Localnet release, including the API,
+frontend, funded Bot, CLOB test market, and Meme V2:
 
 ```bash
-./scripts/local-dev.sh
+./scripts/localnet-release.sh
 ```
 
-See `docs/local-development.md` for detached mode, individual deployment
-steps, endpoints, and reset behavior.
+The release command runs detached. Use `./scripts/local-dev.sh` for foreground
+development and `./scripts/localnet-release.sh --contracts-only` when only the
+node and Move package are needed. See `docs/local-development.md`.
 
 Start an existing Devnet deployment:
 
@@ -391,14 +487,22 @@ export NODE_API_KEY="<your Aptos API key>"
 ./scripts/devnet-start.sh
 ```
 
-Initialize/reuse the isolated profile, validate dependencies, publish, verify, and start Devnet:
+Run the fail-closed Devnet release preflight without reading a profile:
 
 ```bash
-export NODE_API_KEY="<your Aptos API key>"
-./scripts/devnet-redeploy.sh
+./scripts/devnet-release.sh --preflight-only
 ```
 
-Use `--no-start` to deploy without starting the app and `--no-fund` when the Devnet profile already has enough APT. The lower-level `devnet-init.sh` and `devnet-deploy.sh` commands remain available for manual operation.
+After the independent audit attestation and findings register are finalized,
+publish the combined package and initialize Meme V2 with creation closed:
+
+```bash
+./scripts/devnet-release.sh
+```
+
+Add `--start-host` for the host runtime or `--start-docker --port 3300
+--bind 0.0.0.0` for Docker Compose. The low-level write-mode
+`devnet-deploy.sh` enforces the same audit admission and cannot bypass it.
 
 See `docs/devnet.md` for profile management, Faucet funding, frontend startup,
 market creation, and post-deployment verification.
@@ -408,7 +512,7 @@ Publish the contract on Devnet and run frontend/backend in Docker:
 ```bash
 cp .env.devnet.example .env.devnet
 export NODE_API_KEY="<optional provider API key>"
-./scripts/devnet-docker-deploy.sh
+./scripts/devnet-release.sh --start-docker --bind 0.0.0.0 --port 3300
 ```
 
 The publisher private key remains in the ignored host profile. The Docker
@@ -419,6 +523,37 @@ No framework `.move` source is modified by this package. If future work changes 
 
 ## Current Status
 
-Implemented and tested: the Move MVP, stable event contract, dynamic market registry, precision-aware tokens, Vault deposit/withdraw/reserve flows, exact-in and exact-out-buy swaps, maker orders and cancellation, bounded chain projection, quote/depth/trade/candle/open-order APIs, React trading frontend, Localnet automation, Devnet workflows, isolated Extension/Web Wallet modes, and bounded trading/liquidity Bot.
+Implemented and tested: the Move MVP, stable event contract, dynamic market
+registry, precision-aware tokens, Vault deposit/withdraw/reserve flows,
+exact-in and exact-out-buy swaps, maker orders and cancellation, bounded chain
+projection, durable SQLite CLOB/Meme projection checkpoints, quote/depth/trade/
+candle/open-order APIs, React trading frontend, Localnet automation, Devnet
+workflows, isolated Extension/Web Wallet modes, and bounded trading/liquidity
+Bot. SQLite operations include online verified backup, guarded restore,
+checkpoint-aware event retention, and backup-first offline compaction.
 
-This is not yet a production DEX. The current projection rebuilds a bounded recent history in memory; `offchain/schema.sql` is a design target, not a running persistent indexer. Production-readiness work still includes persistent indexer integration, independent Move/security review, operational monitoring and recovery, load/gas testing, and resolution of the current upstream AptosConnect/`uuid` moderate dependency advisories.
+This is not yet a production DEX. CLOB and Meme events persist in a
+single-process SQLite read model with bounded retained trade history.
+`offchain/schema.sql` remains the multi-replica PostgreSQL design target.
+Production-readiness work still includes a scalable highly available indexer,
+independent Move/security review, operational monitoring and recovery, load/gas
+testing, and resolution of the current upstream AptosConnect/`uuid` moderate
+dependency advisories.
+
+## Meme Launch V2 Documentation
+
+Meme Launch V2 is implemented in an isolated source subdirectory of the same
+Move package and published at the same address as the CLOB. The following
+documents cover its architecture, economics, UX, audit scope, deployment
+evidence, and release gates.
+
+- [Package and integration design](docs/meme-v2-package-design.md)
+- [Implementation TODO](docs/meme-v2-todo.md)
+- [Acceptance plan](docs/meme-v2-acceptance.md)
+- [Economic baseline](docs/meme-v2-economics.md)
+- [Threat model](docs/meme-v2-threat-model.md)
+- [Lightweight SQLite projections](docs/sqlite-projections.md)
+- [Meme Launchpad and CLOB UX](docs/meme-v2-frontend-ux.md)
+- [Devnet target evidence](docs/meme-v2-devnet-target.md)
+- [Gas baseline](docs/meme-v2-gas.md)
+- [Release acceptance gate](docs/meme-v2-release.md)

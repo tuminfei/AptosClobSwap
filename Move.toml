@@ -1,9 +1,11 @@
 [package]
 name = "AptosClobSwap"
 version = "0.1.0"
+upgrade_policy = "compatible"
 
 [addresses]
 aptos_clob_swap = "_"
+aptos_meme_launch_v2 = "_"
 aptos_trading = "0x5"
 aptos_experimental = "0x7"
 
@@ -11,4 +13,3 @@ aptos_experimental = "0x7"
 AptosFramework = { local = "../framework/aptos-framework" }
 AptosTrading = { local = "../framework/aptos-trading" }
 AptosExperimental = { local = "../framework/aptos-experimental" }
-

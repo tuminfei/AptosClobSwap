@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "registerId": "meme-v2-audit-findings-v1",
+  "auditReportReference": "PENDING",
+  "sourceBundleSha256": "PENDING",
+  "auditReportSha256": "PENDING",
+  "finalizedAt": "PENDING",
+  "findings": []
+}

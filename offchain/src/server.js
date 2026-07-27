@@ -4,10 +4,15 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { buildDepth, quoteExactIn, quoteExactOut, QuoteError } from "./quote.js";
 import { ChainProjection } from "./chain-projection.js";
+import { ClobSqliteStore } from "./clob-sqlite-store.js";
 import { buildCandles, CANDLE_INTERVALS } from "./candles.js";
 import { buildDashboard, isDashboardWindow } from "./dashboard.js";
 import { projectOwnerOrders } from "./owner-orders.js";
 import { buildWalletPortfolio } from "./wallet-balances.js";
+import { MemeProjection } from "./meme-projection.js";
+import { MemeSqliteStore } from "./meme-sqlite-store.js";
+import { MemeReadError, MemeReadService } from "./meme-read-service.js";
+import { buildProjectionHealth } from "./projection-health.js";
 
 const defaultSnapshot = fileURLToPath(new URL("../data/orderbook.example.json", import.meta.url));
 const frontendFiles = new Map([
@@ -31,6 +36,9 @@ function loadAptosApiKey() {
 
 const aptosApiKey = loadAptosApiKey();
 const projectionHistoryLimit = process.env.CHAIN_PROJECTION_HISTORY_LIMIT ?? "1000";
+const projectionSqlitePath = process.env.PROJECTION_SQLITE_PATH?.trim()
+  || process.env.MEME_SQLITE_PATH?.trim()
+  || null;
 
 function isUpstreamTimeout(error) {
   return error?.name === "TimeoutError" || error?.name === "AbortError";
@@ -60,10 +68,14 @@ async function loadDeploymentConfig() {
 
 let chainProjection = null;
 let chainProjectionKey = null;
+let chainProjectionStore = null;
 let marketDiscovery = null;
 let discoveredMarkets = null;
 let marketDiscoveryExpiresAt = 0;
 const assetMetadataCache = new Map();
+let memeProjection = null;
+let memeProjectionKey = null;
+let memeProjectionStore = null;
 
 async function viewFunction(deployment, moduleName, functionName, args = []) {
   return viewFunctionAt(
@@ -140,15 +152,74 @@ async function loadAssetMetadata(deployment, asset) {
   const request = aptosFetch(`${deployment.restUrl}/accounts/${asset}/resource/0x1::fungible_asset::Metadata`, {
     signal: AbortSignal.timeout(8_000),
   }).then(async (response) => {
-    if (!response.ok) return { symbol: `${asset.slice(0, 6)}...${asset.slice(-4)}`, decimals: 0 };
+    if (!response.ok) {
+      const fallback = `${asset.slice(0, 6)}...${asset.slice(-4)}`;
+      return { name: fallback, symbol: fallback, decimals: 0, iconUri: "", projectUri: "" };
+    }
     const resource = await response.json();
     return {
+      name: resource.data?.name ?? resource.data?.symbol ?? `${asset.slice(0, 6)}...${asset.slice(-4)}`,
       symbol: resource.data?.symbol ?? `${asset.slice(0, 6)}...${asset.slice(-4)}`,
       decimals: Number(resource.data?.decimals ?? 0),
+      iconUri: resource.data?.icon_uri ?? "",
+      projectUri: resource.data?.project_uri ?? "",
     };
-  }).catch(() => ({ symbol: `${asset.slice(0, 6)}...${asset.slice(-4)}`, decimals: 0 }));
+  }).catch(() => ({
+    name: `${asset.slice(0, 6)}...${asset.slice(-4)}`,
+    symbol: `${asset.slice(0, 6)}...${asset.slice(-4)}`,
+    decimals: 0,
+    iconUri: "",
+    projectUri: "",
+  }));
   assetMetadataCache.set(asset, request);
   return request;
+}
+
+function loadMemeReadService(deployment) {
+  const key = JSON.stringify([
+    deployment.restUrl,
+    deployment.moduleAddress,
+    deployment.network,
+    deployment.ledgerVersion,
+    deployment.indexerUrl,
+    projectionSqlitePath,
+  ]);
+  if (!memeProjection || memeProjectionKey !== key) {
+    memeProjectionStore?.close();
+    memeProjectionStore = projectionSqlitePath
+      ? new MemeSqliteStore({
+          filename: projectionSqlitePath,
+          processorName: [
+            "meme-v2",
+            deployment.network,
+            deployment.chainId,
+            deployment.moduleAddress.toLowerCase(),
+          ].join(":"),
+          moduleAddress: deployment.moduleAddress,
+          deploymentVersion: deployment.ledgerVersion ?? "0",
+        })
+      : null;
+    memeProjection = new MemeProjection({
+      ...deployment,
+      apiKey: aptosApiKey,
+      memeHistoryLimit: process.env.MEME_PROJECTION_HISTORY_LIMIT ?? "10000",
+    }, aptosFetch, memeProjectionStore);
+    memeProjectionKey = key;
+  }
+  return new MemeReadService({
+    view: (moduleName, functionName, args = []) =>
+      viewFunction(deployment, moduleName, functionName, args),
+    loadMetadata: (asset) => loadAssetMetadata(deployment, asset),
+    projection: memeProjection,
+  });
+}
+
+async function configuredMemeService() {
+  const deployment = await loadDeploymentConfig();
+  if (!deployment.configured || !deployment.restUrl || !deployment.moduleAddress) {
+    throw new MemeReadError("NOT_CONFIGURED", "deployment is not configured");
+  }
+  return loadMemeReadService(deployment);
 }
 
 async function loadMarketsForFrontend() {
@@ -186,14 +257,35 @@ async function loadMarketSnapshot() {
         orders: {},
       };
     }
-    const projectionKey = [deployment.restUrl, deployment.moduleAddress, deployment.ledgerVersion ?? "recent"].join(":");
+    const projectionKey = JSON.stringify([
+      deployment.restUrl,
+      deployment.moduleAddress,
+      deployment.network,
+      deployment.chainId,
+      deployment.ledgerVersion ?? "recent",
+      projectionSqlitePath,
+    ]);
     if (!chainProjection || projectionKey !== chainProjectionKey) {
+      chainProjectionStore?.close();
+      chainProjectionStore = projectionSqlitePath
+        ? new ClobSqliteStore({
+            filename: projectionSqlitePath,
+            processorName: [
+              "clob",
+              deployment.network,
+              deployment.chainId,
+              deployment.moduleAddress.toLowerCase(),
+            ].join(":"),
+            moduleAddress: deployment.moduleAddress,
+            deploymentVersion: deployment.ledgerVersion ?? "0",
+          })
+        : null;
       chainProjection = new ChainProjection({
         ...deployment,
         markets,
         apiKey: aptosApiKey,
         historyLimit: projectionHistoryLimit,
-      });
+      }, aptosFetch, chainProjectionStore);
       chainProjectionKey = projectionKey;
     }
     chainProjection.updateMarkets(markets);
@@ -221,6 +313,27 @@ async function loadWalletPortfolio(owner) {
   const deployment = await loadDeploymentConfig();
   if (!deployment.configured) throw new QuoteError("NOT_CONFIGURED", "deployment is not configured");
   const markets = await loadMarketsForFrontend();
+  let memeAssets = [];
+  try {
+    const [countValue] = await viewFunction(deployment, "meme_registry", "launch_count");
+    const count = BigInt(countValue);
+    const addresses = [];
+    for (let offset = 0n; offset < count; offset += 100n) {
+      const page = await viewFunction(
+        deployment,
+        "meme_registry",
+        "metadata_addresses",
+        [offset.toString(), "100"],
+      );
+      addresses.push(...page);
+    }
+    memeAssets = await Promise.all(addresses.map(async (asset) => {
+      const metadata = await loadAssetMetadata(deployment, asset);
+      return { asset, symbol: metadata.symbol, decimals: metadata.decimals };
+    }));
+  } catch {
+    // Deployments created before Meme V2 still expose the original wallet API.
+  }
   return buildWalletPortfolio(owner, markets, async (asset) => {
     const [[wallet], [vaultAvailable], [vaultReserved]] = await Promise.all([
       viewFunctionAt(
@@ -237,7 +350,7 @@ async function loadWalletPortfolio(owner) {
       vaultAvailable: String(vaultAvailable ?? "0"),
       vaultReserved: String(vaultReserved ?? "0"),
     };
-  });
+  }, Date.now(), memeAssets);
 }
 
 async function loadOwnerOrders(deployment, marketId, owner, limit, canonicalOrders = []) {
@@ -370,13 +483,72 @@ const server = createServer(async (request, response) => {
       return json(response, 405, { error: { code: "METHOD_NOT_ALLOWED", message: "GET required" } });
     }
     if (url.pathname === "/health") {
-      return json(response, 200, { status: "ok" });
+      return json(response, 200, {
+        status: "ok",
+        projections: buildProjectionHealth({
+          enabled: projectionSqlitePath != null,
+          clobStore: chainProjectionStore,
+          memeStore: memeProjectionStore,
+        }),
+      });
     }
     if (url.pathname === "/v1/config") {
       return json(response, 200, await loadDeploymentConfig());
     }
     if (url.pathname === "/v1/markets") {
       return json(response, 200, { markets: await loadMarketsForFrontend() });
+    }
+    if (url.pathname === "/v1/memes") {
+      const service = await configuredMemeService();
+      return json(response, 200, await service.list({
+        offset: Number(url.searchParams.get("offset") ?? "0"),
+        limit: Number(url.searchParams.get("limit") ?? "20"),
+        status: url.searchParams.get("status"),
+      }));
+    }
+    const memeTemplateMatch = url.pathname.match(/^\/v1\/memes\/templates\/([0-9]+)$/);
+    if (memeTemplateMatch) {
+      return json(
+        response,
+        200,
+        await (await configuredMemeService()).template(memeTemplateMatch[1]),
+      );
+    }
+    const memeQuoteMatch = url.pathname.match(/^\/v1\/memes\/([0-9]+)\/quote$/);
+    if (memeQuoteMatch) {
+      const service = await configuredMemeService();
+      return json(response, 200, await service.quote(
+        memeQuoteMatch[1],
+        url.searchParams.get("side"),
+        url.searchParams.get("amount_in"),
+      ));
+    }
+    const memeTradesMatch = url.pathname.match(/^\/v1\/memes\/([0-9]+)\/trades$/);
+    if (memeTradesMatch) {
+      const service = await configuredMemeService();
+      return json(response, 200, await service.trades(
+        memeTradesMatch[1],
+        Number(url.searchParams.get("limit") ?? "50"),
+      ));
+    }
+    const memeProgressMatch = url.pathname.match(/^\/v1\/memes\/([0-9]+)\/progress$/);
+    if (memeProgressMatch) {
+      const launch = await (await configuredMemeService()).getLaunch(memeProgressMatch[1]);
+      return json(response, 200, {
+        launchId: launch.launchId,
+        statusCode: launch.statusCode,
+        status: launch.status,
+        marketId: launch.marketId,
+        progress: launch.progress,
+      });
+    }
+    const memeDetailMatch = url.pathname.match(/^\/v1\/memes\/([0-9]+)$/);
+    if (memeDetailMatch) {
+      return json(
+        response,
+        200,
+        await (await configuredMemeService()).getLaunch(memeDetailMatch[1]),
+      );
     }
     if (url.pathname === "/v1/factory/next-ids") {
       const deployment = await loadDeploymentConfig();
@@ -558,6 +730,13 @@ const server = createServer(async (request, response) => {
     }
     return json(response, 404, { error: { code: "NOT_FOUND", message: "route not found" } });
   } catch (error) {
+    if (error instanceof MemeReadError) {
+      const status = error.code === "MEME_NOT_FOUND"
+        || error.code === "MEME_TEMPLATE_NOT_FOUND"
+        ? 404
+        : 400;
+      return json(response, status, { error: { code: error.code, message: error.message } });
+    }
     if (error instanceof QuoteError) {
       const status = error.code === "MARKET_NOT_FOUND"
         ? 404
@@ -577,3 +756,15 @@ const server = createServer(async (request, response) => {
 server.listen(port, host, () => {
   process.stdout.write(`aptos-clob-swap API listening on http://${host}:${port}\n`);
 });
+
+function shutdown(signal) {
+  process.stdout.write(`Received ${signal}; stopping aptos-clob-swap API\n`);
+  server.close(() => {
+    chainProjectionStore?.close();
+    memeProjectionStore?.close();
+    process.exit(0);
+  });
+}
+
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));

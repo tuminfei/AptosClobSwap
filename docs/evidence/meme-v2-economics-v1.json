@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "policy": "economic-model-v1",
+  "templateId": "1",
+  "configSha256": "0c3ca6269170c6442fe6578746e27eec644cd41d8c883a08d7ecf7825fb75360",
+  "passed": true,
+  "inputs": {
+    "launch": {
+      "enabled": true,
+      "fixedSupply": "1000000000000000",
+      "decimals": "8",
+      "virtualAptReserve": "10000000000",
+      "graduationAptThreshold": "5000000000",
+      "creationFeeOctas": "0",
+      "curveFeeBps": "100",
+      "creatorFeeShareBps": "2000"
+    },
+    "graduation": {
+      "priceScale": "100000000",
+      "sizeScale": "100000000",
+      "tickSize": "10",
+      "lotSize": "100",
+      "takerFeeBps": "30",
+      "liquidityBps": "8000",
+      "orderStepBps": "100",
+      "orderCountPerSide": "4"
+    },
+    "simulation": {
+      "grossBuyStepOctas": "100000000",
+      "roundTripProbeGrossApt": "100000000",
+      "maxTrades": "10000",
+      "sensitivityGraduationThresholds": [
+        "2500000000",
+        "5000000000",
+        "10000000000"
+      ]
+    }
+  },
+  "graduation": {
+    "trades": "51",
+    "grossAptIn": "5050505050",
+    "netAptReserve": "5000000000",
+    "totalFees": "50505050",
+    "protocolFees": "40404040",
+    "creatorFees": "10101010",
+    "tokensSold": "333333333333311",
+    "tokenReserve": "666666666666689",
+    "minimumInvariantDelta": "219000000"
+  },
+  "roundTrip": {
+    "grossAptIn": "100000000",
+    "tokenOut": "9802950787206",
+    "aptOut": "98010000",
+    "lossOctas": "1990000",
+    "totalFees": "1989999",
+    "profitable": false
+  },
+  "initialLiquidity": {
+    "anchorPrice": "2240",
+    "ladderStep": "30",
+    "bidQuoteBudget": "4000000000",
+    "bidQuoteReserved": "4000000000",
+    "quoteBuffer": "1000000000",
+    "askBaseBudget": "533333333333351",
+    "askBaseReserved": "533333333333200",
+    "baseBuffer": "133333333333489",
+    "orders": [
+      {
+        "side": "bid",
+        "level": "1",
+        "price": "2210",
+        "size": "45248868778200"
+      },
+      {
+        "side": "bid",
+        "level": "2",
+        "price": "2180",
+        "size": "45871559633000"
+      },
+      {
+        "side": "bid",
+        "level": "3",
+        "price": "2150",
+        "size": "46511627906900"
+      },
+      {
+        "side": "bid",
+        "level": "4",
+        "price": "2120",
+        "size": "47169811320700"
+      },
+      {
+        "side": "ask",
+        "level": "1",
+        "price": "2270",
+        "size": "133333333333300"
+      },
+      {
+        "side": "ask",
+        "level": "2",
+        "price": "2300",
+        "size": "133333333333300"
+      },
+      {
+        "side": "ask",
+        "level": "3",
+        "price": "2330",
+        "size": "133333333333300"
+      },
+      {
+        "side": "ask",
+        "level": "4",
+        "price": "2360",
+        "size": "133333333333300"
+      }
+    ]
+  },
+  "sensitivity": [
+    {
+      "graduationAptThreshold": "2500000000",
+      "trades": "26",
+      "grossAptIn": "2525252525",
+      "totalFees": "25252525",
+      "tokensSold": "199999999999987",
+      "tokenReserveAtGraduation": "800000000000013",
+      "anchorPrice": "1560"
+    },
+    {
+      "graduationAptThreshold": "5000000000",
+      "trades": "51",
+      "grossAptIn": "5050505050",
+      "totalFees": "50505050",
+      "tokensSold": "333333333333311",
+      "tokenReserveAtGraduation": "666666666666689",
+      "anchorPrice": "2240"
+    },
+    {
+      "graduationAptThreshold": "10000000000",
+      "trades": "102",
+      "grossAptIn": "10101010101",
+      "totalFees": "101010101",
+      "tokensSold": "499999999999962",
+      "tokenReserveAtGraduation": "500000000000038",
+      "anchorPrice": "3990"
+    }
+  ],
+  "checks": [
+    {
+      "name": "graduation threshold reached exactly",
+      "pass": true
+    },
+    {
+      "name": "curve fee split conserves total fees",
+      "pass": true
+    },
+    {
+      "name": "constant-product invariant is non-decreasing",
+      "pass": true
+    },
+    {
+      "name": "round trip is not profitable",
+      "pass": true
+    },
+    {
+      "name": "initial ladder has eight orders",
+      "pass": true
+    },
+    {
+      "name": "initial ladder is tick and lot aligned",
+      "pass": true
+    },
+    {
+      "name": "initial ladder remains inside liquidity budgets",
+      "pass": true
+    },
+    {
+      "name": "initial ladder leaves quote and base buffers",
+      "pass": true
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import { FundDialog } from "./components/FundDialog";
 import { LaunchTokenDialog } from "./components/LaunchTokenDialog";
 import { MarketActivity } from "./components/MarketActivity";
 import { MarketsDashboard } from "./components/MarketsDashboard";
+import { MemeLaunchPage } from "./components/MemeLaunchPage";
 import { MarketHeader } from "./components/MarketHeader";
 import { MarketList } from "./components/MarketList";
 import { OrderBook } from "./components/OrderBook";
@@ -21,7 +22,7 @@ import { TradingGuide } from "./components/TradingGuide";
 import { WalletDialog } from "./components/WalletDialog";
 
 const KLineChart = lazy(() => import("./components/KLineChart").then((module) => ({ default: module.KLineChart })));
-type AppView = "dashboard" | "trade" | "guide";
+type AppView = "dashboard" | "trade" | "memes" | "guide";
 
 export function App() {
   const { settings, setSettings } = useConfig();
@@ -67,6 +68,17 @@ export function App() {
     setFundAsset(asset);
     setModal("fund");
   }
+
+  if (view === "memes") return <div className="app-shell">
+    <AppHeader view={view} onView={setView} marketId={market?.id ?? ""} markets={markets.data ?? []} onMarket={selectMarket} onModal={setModal} />
+    <MemeLaunchPage apiBase={settings.apiBase} onOpenMarket={openMarket} />
+    <StatusBar message={message || "Meme launch index connected"} kind={kind} />
+    <WalletDialog open={modal === "wallet"} onClose={() => setModal(null)} />
+    <SettingsDialog open={modal === "settings"} onClose={() => setModal(null)} onOpenWallet={() => setModal("wallet")} />
+    <FaucetDialog open={modal === "faucet"} onClose={() => setModal(null)} apiBase={settings.apiBase} />
+    <FundDialog open={modal === "fund"} onClose={() => setModal(null)} apiBase={settings.apiBase} markets={markets.data ?? []} preferredAsset={fundAsset} />
+    <LaunchTokenDialog open={modal === "launch"} onClose={() => setModal(null)} apiBase={settings.apiBase} />
+  </div>;
 
   if (!market) return <div className="app-shell">
     <AppHeader view={view} onView={setView} marketId="" markets={[]} onMarket={selectMarket} onModal={setModal} />
@@ -125,7 +137,32 @@ export function App() {
 function AppHeader({ view, onView, marketId, markets, onMarket, onModal }: { view: AppView; onView: (view: AppView) => void; marketId: string; markets: Array<{ id: string; baseSymbol: string; quoteSymbol: string }>; onMarket: (id: string) => void; onModal: (modal: ModalName) => void }) {
   const { settings } = useConfig();
   const wallet = useChainWallet();
-  return <header className="app-header"><div className="brand-block"><span className="brand-mark" aria-hidden="true" /><div><strong>Aptos CLOB Swap</strong><span>On-chain trading terminal</span></div></div><nav className="app-view-tabs" aria-label="Application view"><button type="button" className={view === "dashboard" ? "active" : ""} onClick={() => onView("dashboard")}>Dashboard</button><button type="button" className={view === "trade" ? "active" : ""} onClick={() => onView("trade")}>Trade</button><button type="button" className={view === "guide" ? "active" : ""} onClick={() => onView("guide")}>Guide</button></nav><div className="header-actions"><span className="network-badge">{settings.network}</span>{view === "trade" && <label className="market-control"><span>Market</span><select value={marketId} onChange={(event) => onMarket(event.target.value)}>{markets.map((market) => <option key={market.id} value={market.id}>{market.baseSymbol} / {market.quoteSymbol}</option>)}</select></label>}{settings.network === "local" && <button className="button secondary" type="button" onClick={() => onModal("faucet")}>Faucet</button>}<button className="button secondary" type="button" onClick={() => onModal("launch")}>Launch token</button><button className="button secondary" type="button" onClick={() => onModal("fund")}>Manage vault</button><button className="button secondary" type="button" onClick={() => onModal("settings")}>Settings</button><button className={`button primary wallet-button${wallet.mode === "web" ? " web-wallet-active" : ""}`} type="button" onClick={() => onModal("wallet")}>{wallet.account ? `${wallet.name} ${shortAddress(wallet.account)}` : "Connect wallet"}</button></div></header>;
+  return <header className="app-header">
+    <div className="brand-block">
+      <span className="brand-mark" aria-hidden="true" />
+      <div><strong>Aptos CLOB Swap</strong><span>On-chain trading terminal</span></div>
+    </div>
+    <nav className="app-view-tabs" aria-label="Application view">
+      <button type="button" className={view === "trade" ? "active" : ""} onClick={() => onView("trade")}>CLOB Trade</button>
+      <button type="button" className={view === "memes" ? "active" : ""} onClick={() => onView("memes")}>Meme Launch</button>
+      <button type="button" className={view === "dashboard" ? "active" : ""} onClick={() => onView("dashboard")}>Dashboard</button>
+      <button type="button" className={view === "guide" ? "active" : ""} onClick={() => onView("guide")}>Guide</button>
+    </nav>
+    <div className="header-actions">
+      <span className="network-badge">{settings.network}</span>
+      {view === "trade" && <label className="market-control">
+        <span>Market</span>
+        <select value={marketId} onChange={(event) => onMarket(event.target.value)}>
+          {markets.map((market) => <option key={market.id} value={market.id}>{market.baseSymbol} / {market.quoteSymbol}</option>)}
+        </select>
+      </label>}
+      {settings.network === "local" && <button className="button secondary" type="button" onClick={() => onModal("faucet")}>Faucet</button>}
+      <button className="button secondary" type="button" onClick={() => onModal("launch")}>Token factory</button>
+      <button className="button secondary" type="button" onClick={() => onModal("fund")}>Manage vault</button>
+      <button className="button secondary" type="button" onClick={() => onModal("settings")}>Settings</button>
+      <button className={`button primary wallet-button${wallet.mode === "web" ? " web-wallet-active" : ""}`} type="button" onClick={() => onModal("wallet")}>{wallet.account ? `${wallet.name} ${shortAddress(wallet.account)}` : "Connect wallet"}</button>
+    </div>
+  </header>;
 }
 
 function StatusBar({ message, kind }: { message: string; kind: string }) {

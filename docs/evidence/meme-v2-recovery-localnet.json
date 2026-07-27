@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-07-26T16:08:09Z",
+  "network": "local",
+  "chainId": "164",
+  "moduleAddress": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e",
+  "controllerAddress": "0x50e366d44b246a2b2c208afed2394b6fe124a5c16dd5d9e47a2fff81eece3d79",
+  "scope": {
+    "globalCreationSwitch": true,
+    "adapterRevocation": true,
+    "marketPause": true,
+    "coldProjectionRebuild": true,
+    "botPauseAndResume": true,
+    "launchEmergencyPause": true,
+    "unauthorizedGraduationRollback": true,
+    "permissionlessGraduationAfterRecovery": true
+  },
+  "containment": {
+    "before": {
+      "creationEnabled": true,
+      "adapterAuthorized": true,
+      "market0Enabled": true
+    },
+    "after": {
+      "creationEnabled": false,
+      "adapterAuthorized": false,
+      "market0Enabled": false
+    },
+    "transactions": [
+      {
+        "function": "meme_config::set_creation_enabled",
+        "transactionHash": "0xfbf4ad2d6452c553c14ff158105e18b2c73cbeba24e2d56e034b17410daeab35"
+      },
+      {
+        "function": "meme_market_adapter::set_integrator",
+        "transactionHash": "0x430da3e0faee2990272072b6f03307f93d84ce1ec74481db34a2e6fbc98db3a6"
+      },
+      {
+        "function": "swap_market_registry::set_market_enabled",
+        "transactionHash": "0xce27903735a53e7ab482066c82d12b532587b0c9ad6f4cc6e721ce3783d931a1"
+      }
+    ]
+  },
+  "containedReconciliation": {
+    "chainLedgerVersion": "496",
+    "marketProjectionLag": "0",
+    "launchCount": "0",
+    "marketCount": "1",
+    "passed": true
+  },
+  "coldProjectionRebuild": {
+    "chainLedgerVersion": "523",
+    "marketProjectionLedger": "523",
+    "marketProjectionLag": "0",
+    "memeProjectionSkippedBecauseLaunchCountWasZero": true,
+    "passed": true
+  },
+  "recovery": {
+    "before": {
+      "creationEnabled": false,
+      "adapterAuthorized": false,
+      "market0Enabled": false
+    },
+    "after": {
+      "creationEnabled": true,
+      "adapterAuthorized": true,
+      "market0Enabled": true
+    },
+    "transactions": [
+      {
+        "function": "meme_market_adapter::set_integrator",
+        "transactionHash": "0xf58ce68b03a1080fc170fe95ac1ea587095e0d9599d8fe9e5c699a26c62e7b0e"
+      },
+      {
+        "function": "swap_market_registry::set_market_enabled",
+        "transactionHash": "0xc1070c34d73ff460e7182d29cc9db9dd356fb044a6b22f3ad52ed6803073d291"
+      },
+      {
+        "function": "meme_config::set_creation_enabled",
+        "transactionHash": "0x305ca0b3da377c083d53538baa3aead9138bd5924408374e4bc709e78384c877"
+      }
+    ]
+  },
+  "finalReconciliation": {
+    "chainLedgerVersion": "806",
+    "marketProjectionLag": "0",
+    "creationEnabled": true,
+    "adapterAuthorized": true,
+    "market0Enabled": true,
+    "passed": true
+  },
+  "botObservation": {
+    "inFlightBatchRejectedWith": "EMARKET_DISABLED",
+    "openBatchOrdersCancelled": true,
+    "pausedCyclesSkippedWith": "market_paused",
+    "cyclesResumedAfterRecovery": true
+  },
+  "launchRecoveryDrill": {
+    "launchId": "0",
+    "graduatedMarketId": "1",
+    "statePath": [
+      "0",
+      "1",
+      "6",
+      "1",
+      "2",
+      "2",
+      "4"
+    ],
+    "marketCount": {
+      "before": "1",
+      "afterFailedGraduation": "1",
+      "afterSuccessfulGraduation": "2"
+    },
+    "unauthorizedGraduation": {
+      "expectedAbort": "meme_market_adapter::EINTEGRATOR_NOT_AUTHORIZED (0x2)",
+      "launchStatusAfterRollback": "2",
+      "passed": true
+    },
+    "transactions": [
+      {
+        "function": "meme_launchpad::create_meme",
+        "transactionHash": "0xb29b304bfb93aafa11369f8de964a728266f71a902dd197aa55cac2efc521f84"
+      },
+      {
+        "function": "meme_launchpad::buy_exact_in",
+        "transactionHash": "0x6c2deea349f21af69f3d9bc45580c937abffdc6b94ae5fc2ba1b58a92c0c35e2"
+      },
+      {
+        "function": "meme_config::set_creation_enabled",
+        "transactionHash": "0xa7f6817389f23e092d86921bd1ac0ae90a33beecf02556138c72fc59f72262a4"
+      },
+      {
+        "function": "meme_market_adapter::set_integrator",
+        "transactionHash": "0xf61a635e98c0d5d8f9cd37c4a419ac3cf9c4ca693c0d8555765e85be1bf9d28c"
+      },
+      {
+        "function": "meme_launchpad::set_emergency_paused",
+        "transactionHash": "0xcb2564e9e2eb67964dd9be74ef9b4ef7f13bf15d9c86e9c9f2d73f19439e6a83"
+      },
+      {
+        "function": "meme_launchpad::set_emergency_paused",
+        "transactionHash": "0x2e95e8c33e0a02e4d4489af6e20bf148827504bb5cf8e23baf05fecbaa26c827"
+      },
+      {
+        "function": "meme_launchpad::buy_exact_in",
+        "transactionHash": "0x4ff788125a61549378d50ea9ea358d4f72acc3ff25b4c7faf5ce04092059cb3f"
+      },
+      {
+        "function": "meme_market_adapter::set_integrator",
+        "transactionHash": "0x318918a624500654e896e69f3e70c592645b279b351cc0892cb4e39f45bbac32"
+      },
+      {
+        "function": "meme_launchpad::graduate",
+        "transactionHash": "0x79e958d48a8811a91846bb73a9fac126021a768a2828af0b5d40c7df377c468d"
+      },
+      {
+        "function": "meme_config::set_creation_enabled",
+        "transactionHash": "0xc6432dd1d4bf4fb6c877e3368d9d20fd10b6d5112cabb8ba8de917dad2e72b3b"
+      }
+    ],
+    "passed": true
+  },
+  "limitations": [
+    "Localnet transaction hashes are invalid after the Localnet ledger is reset.",
+    "Market/Bot recovery and Launch recovery were exercised in separate clean Localnet runs.",
+    "This evidence does not satisfy the required Devnet recovery drill."
+  ]
+}

@@ -57,7 +57,7 @@ prepare_docker_inputs() {
   DEVNET_NODE_API_KEY_FILE="$(project_path "${DEVNET_NODE_API_KEY_FILE:-.devnet/node-api-key}")"
   DEVNET_BOT_ENV_FILE="$(project_path "${DEVNET_BOT_ENV_FILE:-.devnet/bot.env}")"
   APP_PORT="${APP_PORT:-3300}"
-  APP_BIND_ADDRESS="${APP_BIND_ADDRESS:-127.0.0.1}"
+  APP_BIND_ADDRESS="${APP_BIND_ADDRESS:-0.0.0.0}"
 
   if ! [[ "$APP_PORT" =~ ^[1-9][0-9]*$ ]] || ((APP_PORT > 65535)); then
     echo "APP_PORT must be an integer between 1 and 65535." >&2
@@ -65,7 +65,7 @@ prepare_docker_inputs() {
   fi
   if [[ ! -f "$DEVNET_DEPLOYMENT_FILE" ]]; then
     echo "Devnet deployment file not found: $DEVNET_DEPLOYMENT_FILE" >&2
-    echo "Publish first with ./scripts/devnet-redeploy.sh --no-start." >&2
+    echo "Publish first with ./scripts/devnet-release.sh." >&2
     exit 1
   fi
   if ! jq -e '

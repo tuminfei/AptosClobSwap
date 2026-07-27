@@ -6,7 +6,7 @@ function normalizeAddress(value) {
   return `0x${address.slice(2).replace(/^0+/, "") || "0"}`;
 }
 
-export function discoverWalletAssets(markets) {
+export function discoverWalletAssets(markets, supplementalAssets = []) {
   const assets = new Map([[APT_METADATA, {
     asset: APT_METADATA,
     symbol: "APT",
@@ -26,11 +26,27 @@ export function discoverWalletAssets(markets) {
       });
     }
   }
+  for (const supplemental of supplementalAssets) {
+    const asset = normalizeAddress(supplemental.asset);
+    if (!asset || assets.has(asset)) continue;
+    assets.set(asset, {
+      asset,
+      symbol: String(supplemental.symbol ?? asset),
+      decimals: Number(supplemental.decimals ?? 0),
+      gasAsset: asset === APT_METADATA,
+    });
+  }
   return [...assets.values()];
 }
 
-export async function buildWalletPortfolio(owner, markets, loadBalances, generatedAt = Date.now()) {
-  const assets = discoverWalletAssets(markets);
+export async function buildWalletPortfolio(
+  owner,
+  markets,
+  loadBalances,
+  generatedAt = Date.now(),
+  supplementalAssets = [],
+) {
+  const assets = discoverWalletAssets(markets, supplementalAssets);
   return {
     owner,
     generatedAt: String(generatedAt),

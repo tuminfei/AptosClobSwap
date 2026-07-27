@@ -19,10 +19,14 @@ const markets = [{
 }];
 
 test("discovers APT and deduplicates all market assets by canonical address", () => {
-  assert.deepEqual(discoverWalletAssets(markets), [
+  assert.deepEqual(discoverWalletAssets(markets, [
+    { asset: "0x000c", symbol: "DUPLICATE", decimals: 2 },
+    { asset: "0xd", symbol: "MEME", decimals: 8 },
+  ]), [
     { asset: "0xa", symbol: "APT", decimals: 8, gasAsset: true },
     { asset: "0xb", symbol: "BTC", decimals: 6, gasAsset: false },
     { asset: "0xc", symbol: "ETH", decimals: 8, gasAsset: false },
+    { asset: "0xd", symbol: "MEME", decimals: 8, gasAsset: false },
   ]);
 });
 
@@ -37,4 +41,18 @@ test("builds one personal wallet and Vault balance snapshot", async () => {
   assert.equal(portfolio.generatedAt, "1700000000000");
   assert.equal(portfolio.assets[1].symbol, "BTC");
   assert.equal(portfolio.assets[1].vaultReserved, "30");
+});
+
+test("includes pre-graduation Meme assets in the personal portfolio", async () => {
+  const portfolio = await buildWalletPortfolio(
+    "0x1",
+    [],
+    async () => ({ wallet: "99", vaultAvailable: "0", vaultReserved: "0" }),
+    1,
+    [{ asset: "0x000d", symbol: "MEME", decimals: 8 }],
+  );
+
+  assert.equal(portfolio.assets[1].asset, "0xd");
+  assert.equal(portfolio.assets[1].symbol, "MEME");
+  assert.equal(portfolio.assets[1].wallet, "99");
 });

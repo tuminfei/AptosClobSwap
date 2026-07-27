@@ -1,0 +1,353 @@
+{
+  "schemaVersion": 1,
+  "modelId": "meme-v2-threat-model-v1",
+  "status": "internal-review-complete",
+  "scope": {
+    "package": "AptosClobSwap",
+    "modules": [
+      "aptos_meme_launch_v2::meme_config",
+      "aptos_meme_launch_v2::meme_registry",
+      "aptos_meme_launch_v2::meme_curve_math",
+      "aptos_meme_launch_v2::meme_graduation_math",
+      "aptos_meme_launch_v2::meme_launchpad",
+      "aptos_clob_swap::meme_market_adapter",
+      "aptos_clob_swap::swap_vault",
+      "aptos_clob_swap::swap_router"
+    ],
+    "excluded": [
+      "Aptos consensus and cryptography",
+      "Wallet extension implementation",
+      "Independent audit findings not yet delivered"
+    ]
+  },
+  "review": {
+    "externalReviewRequired": true,
+    "independentAuditComplete": false,
+    "productionApproved": false,
+    "nextGate": "MV2-904 independent review of the frozen Move source bundle"
+  },
+  "assets": [
+    { "id": "ASSET-SUPPLY", "name": "Fixed Meme supply and mint authority" },
+    { "id": "ASSET-HOLDER-BALANCES", "name": "Meme holder balances and transfer rights" },
+    { "id": "ASSET-CURVE-RESERVE", "name": "Launch-owned real APT curve reserve" },
+    { "id": "ASSET-FEE-BALANCES", "name": "Creator and protocol fee balances" },
+    { "id": "ASSET-CLOB-COLLATERAL", "name": "Graduation inventory and CLOB Vault collateral" },
+    { "id": "ASSET-CONTROLLER", "name": "Controller Object signer and ExtendRef" },
+    { "id": "ASSET-LAUNCH-SIGNER", "name": "Deterministic per-launch Object signer" },
+    { "id": "ASSET-LIFECYCLE", "name": "Launch status, pause reason, and graduation identity" },
+    { "id": "ASSET-INDEX", "name": "Indexer checkpoint and projected API state" }
+  ],
+  "actors": [
+    { "id": "ACTOR-TRADER", "name": "Untrusted curve or CLOB trader" },
+    { "id": "ACTOR-CREATOR", "name": "Meme creator with creator-fee rights" },
+    { "id": "ACTOR-KEEPER", "name": "Permissionless graduation caller" },
+    { "id": "ACTOR-PACKAGE-ADMIN", "name": "Package publisher and Meme administrator" },
+    { "id": "ACTOR-CLOB-ADMIN", "name": "Adapter authorization administrator" },
+    { "id": "ACTOR-PACKAGE-CALLER", "name": "Compromised or malicious same-package module" },
+    { "id": "ACTOR-INDEXER", "name": "Indexer and backend operator" },
+    { "id": "ACTOR-MEV", "name": "Transaction observer or ordering adversary" }
+  ],
+  "trustBoundaries": [
+    { "id": "TB-ENTRY", "name": "External signer to public Move entry functions" },
+    { "id": "TB-FA-CAPABILITY", "name": "Launchpad to framework FA capability custody" },
+    { "id": "TB-ADAPTER", "name": "Meme Controller signer to CLOB Adapter and Router" },
+    { "id": "TB-ASSET-CUSTODY", "name": "Curve stores, fee store, and CLOB Vault separation" },
+    { "id": "TB-GOVERNANCE", "name": "Administrator signer to configuration and pause controls" },
+    { "id": "TB-INDEXER", "name": "Canonical chain events to projected API and UI state" },
+    { "id": "TB-PACKAGE-UPGRADE", "name": "Compatible package upgrade to public(package) capabilities" }
+  ],
+  "securityProperties": [
+    { "id": "SP-01", "statement": "Supply is fixed and no MintRef survives creation." },
+    { "id": "SP-02", "statement": "Ordinary transfers remain blocked until CLOB_ACTIVE." },
+    { "id": "SP-03", "statement": "Curve math is bounded, monotonic, and real-reserve backed." },
+    { "id": "SP-04", "statement": "Cancelled launches cannot trade or graduate." },
+    { "id": "SP-05", "statement": "Graduation occurs at most once and only after threshold." },
+    { "id": "SP-06", "statement": "Adapter operations require an authorized integrator signer." },
+    { "id": "SP-07", "statement": "Graduation creates the expected market, collateral, and aligned ladder." },
+    { "id": "SP-08", "statement": "Any graduation failure atomically rolls back all mutations." },
+    { "id": "SP-09", "statement": "Fee claims cannot withdraw curve or CLOB collateral." },
+    { "id": "SP-10", "statement": "Pause transitions preserve authorization and prior valid state." },
+    { "id": "SP-11", "statement": "No unintended module can acquire privileged signers or FA refs." },
+    { "id": "SP-12", "statement": "Upgrades cannot silently expand privileged capability callers." },
+    { "id": "SP-13", "statement": "Indexer state is replay-safe and never treated as chain authority." }
+  ],
+  "threats": [
+    {
+      "id": "TM-001",
+      "domain": "mint-capability",
+      "title": "Persisted or regenerated MintRef inflates fixed supply",
+      "actors": ["ACTOR-PACKAGE-CALLER"],
+      "assets": ["ASSET-SUPPLY", "ASSET-HOLDER-BALANCES"],
+      "boundaries": ["TB-FA-CAPABILITY", "TB-PACKAGE-UPGRADE"],
+      "securityProperties": ["SP-01", "SP-11"],
+      "attack": "A same-package caller stores the creation MintRef or adds an upgrade path that generates another mint capability.",
+      "impact": "Unbounded supply inflation breaks curve accounting and holder value.",
+      "inherentRisk": { "likelihood": 3, "impact": 5, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "sources/aptos_meme_launch_v2/meme_launchpad.move", "description": "MintRef is used only during creation and is not placed in any resource." },
+        { "type": "test", "reference": "meme_supply_and_transfer_tests.move", "description": "Fixed supply and absence of post-creation mint behavior are regression tested." },
+        { "type": "review", "reference": "offchain/src/meme-security-audit.js", "description": "The full-package source manifest and capability caller gate make privilege drift reviewable." }
+      ],
+      "residual": { "likelihood": 1, "impact": 5, "rating": "medium" },
+      "residualRisk": "A malicious compatible package upgrade remains possible if governance approves unreviewed source.",
+      "owner": "Move security owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-002",
+      "domain": "transfer-capability",
+      "title": "TransferRef leakage bypasses pre-graduation transfer lock",
+      "actors": ["ACTOR-TRADER", "ACTOR-PACKAGE-CALLER"],
+      "assets": ["ASSET-HOLDER-BALANCES", "ASSET-LIFECYCLE"],
+      "boundaries": ["TB-FA-CAPABILITY", "TB-PACKAGE-UPGRADE"],
+      "securityProperties": ["SP-02", "SP-11"],
+      "attack": "An attacker obtains the protocol TransferRef or a package module exposes a force-transfer helper before graduation.",
+      "impact": "Frozen curve inventory or user balances can move outside the bonding-curve settlement rules.",
+      "inherentRisk": { "likelihood": 4, "impact": 5, "rating": "critical" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_launchpad::withdraw", "description": "Dispatchable withdraw permits ordinary withdrawal only in CLOB_ACTIVE and keeps TransferRef private." },
+        { "type": "test", "reference": "meme_supply_and_transfer_tests.move", "description": "Pre-graduation ordinary transfer failure and post-graduation transfer success are tested." },
+        { "type": "review", "reference": "offchain/src/meme-security-audit.js", "description": "TransferRef generation is restricted to the launchpad source file by the caller gate." }
+      ],
+      "residual": { "likelihood": 1, "impact": 5, "rating": "medium" },
+      "residualRisk": "The package upgrade authority can still introduce a new same-package capability consumer.",
+      "owner": "Move security owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-003",
+      "domain": "burn-capability",
+      "title": "BurnRef survives trading and permits holder asset destruction",
+      "actors": ["ACTOR-CREATOR", "ACTOR-PACKAGE-CALLER"],
+      "assets": ["ASSET-SUPPLY", "ASSET-HOLDER-BALANCES", "ASSET-LIFECYCLE"],
+      "boundaries": ["TB-FA-CAPABILITY", "TB-ENTRY"],
+      "securityProperties": ["SP-01", "SP-04", "SP-11"],
+      "attack": "A creator cancels after a trade or a privileged caller reuses BurnRef after tokens reach users.",
+      "impact": "User balances can be destroyed or a traded launch can be cancelled inconsistently.",
+      "inherentRisk": { "likelihood": 3, "impact": 5, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_launchpad::buy_exact_in_internal", "description": "The first successful buy destroys MemeBurnController before user-held supply exists." },
+        { "type": "onchain", "reference": "meme_launchpad::cancel_untraded_launch", "description": "Cancellation requires the untouched CREATED state and burns only launch-owned inventory." },
+        { "type": "test", "reference": "meme_supply_and_transfer_tests.move", "description": "First-buy destruction, cancellation, and post-trade rejection are covered." }
+      ],
+      "residual": { "likelihood": 1, "impact": 5, "rating": "medium" },
+      "residualRisk": "A future source change could reintroduce BurnRef custody and must remain in package-wide review.",
+      "owner": "Move security owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-004",
+      "domain": "controller-signer",
+      "title": "Controller or launch signer factory is called by an unintended module",
+      "actors": ["ACTOR-PACKAGE-CALLER"],
+      "assets": ["ASSET-CONTROLLER", "ASSET-LAUNCH-SIGNER", "ASSET-FEE-BALANCES"],
+      "boundaries": ["TB-PACKAGE-UPGRADE", "TB-ASSET-CUSTODY"],
+      "securityProperties": ["SP-11", "SP-12"],
+      "attack": "A new same-package module invokes a public(package) signer factory and impersonates the Controller or a launch object.",
+      "impact": "The caller can create markets, move protocol fees, or operate launch-owned Vault balances.",
+      "inherentRisk": { "likelihood": 3, "impact": 5, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_config::generate_controller_signer", "description": "Controller ExtendRef remains inside Config and the factory is package-scoped." },
+        { "type": "onchain", "reference": "meme_registry::generate_launch_signer", "description": "Launch ExtendRef remains in deterministic LaunchIdentity resources." },
+        { "type": "test", "reference": "offchain/test/meme-security-audit.test.js", "description": "Unexpected and missing package callers fail the lexical caller gate." }
+      ],
+      "residual": { "likelihood": 1, "impact": 5, "rating": "medium" },
+      "residualRisk": "Package scope is a trust boundary, so source review remains mandatory for every upgrade.",
+      "owner": "Release security owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-005",
+      "domain": "adapter-authorization",
+      "title": "Unauthorized signer creates a CLOB market or deposits graduation liquidity",
+      "actors": ["ACTOR-TRADER", "ACTOR-CREATOR", "ACTOR-PACKAGE-CALLER"],
+      "assets": ["ASSET-CLOB-COLLATERAL", "ASSET-LIFECYCLE"],
+      "boundaries": ["TB-ADAPTER", "TB-ENTRY"],
+      "securityProperties": ["SP-06", "SP-07", "SP-11"],
+      "attack": "An attacker directly calls Adapter functions with a normal account or a revoked Controller address.",
+      "impact": "Fake markets, wrong-asset deposits, or unauthorized inventory movement can corrupt graduation.",
+      "inherentRisk": { "likelihood": 4, "impact": 5, "rating": "critical" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_market_adapter::assert_authorized", "description": "Every market and liquidity operation checks the signer against AdapterState." },
+        { "type": "onchain", "reference": "meme_market_adapter::set_integrator", "description": "Only the Adapter administrator can grant or revoke an integrator and emits an event." },
+        { "type": "test", "reference": "meme_market_adapter.move tests", "description": "Unauthorized, revoked, wrong quote asset, and repeated operation cases are tested." }
+      ],
+      "residual": { "likelihood": 1, "impact": 4, "rating": "low" },
+      "residualRisk": "Compromise of the Adapter administrator can authorize a malicious integrator until containment executes.",
+      "owner": "CLOB security owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-006",
+      "domain": "curve-rounding",
+      "title": "Integer rounding or repeated dust trades extracts value",
+      "actors": ["ACTOR-TRADER"],
+      "assets": ["ASSET-CURVE-RESERVE", "ASSET-HOLDER-BALANCES"],
+      "boundaries": ["TB-ENTRY", "TB-ASSET-CUSTODY"],
+      "securityProperties": ["SP-03"],
+      "attack": "A trader chooses tiny or repeated buy/sell sizes to exploit fee, output, or reserve rounding asymmetry.",
+      "impact": "The attacker drains reserve value, creates a profitable round trip, or stalls the curve with zero output.",
+      "inherentRisk": { "likelihood": 4, "impact": 4, "rating": "critical" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_curve_math.move", "description": "Checked u128 mul-div, output bounds, and explicit zero-result aborts define all rounding." },
+        { "type": "test", "reference": "meme_curve_math.move tests", "description": "Fee remainder, monotonic buys, round trips, overflow, and 1,000-step random sequences are covered." },
+        { "type": "test", "reference": "offchain/src/meme-v2-economics.js", "description": "The economic baseline independently reproduces Move rounding and rejects profitable probes." }
+      ],
+      "residual": { "likelihood": 2, "impact": 3, "rating": "medium" },
+      "residualRisk": "Integer rounding creates bounded dust and should be re-evaluated for every economic template.",
+      "owner": "Economic model owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-007",
+      "domain": "reserve-accounting",
+      "title": "Virtual reserve, real reserve, and fees become commingled",
+      "actors": ["ACTOR-TRADER", "ACTOR-CREATOR", "ACTOR-PACKAGE-ADMIN"],
+      "assets": ["ASSET-CURVE-RESERVE", "ASSET-FEE-BALANCES", "ASSET-CLOB-COLLATERAL"],
+      "boundaries": ["TB-ASSET-CUSTODY", "TB-GOVERNANCE"],
+      "securityProperties": ["SP-03", "SP-09"],
+      "attack": "A sell is paid from virtual liquidity, fees count toward graduation, or fee claims withdraw reserve/collateral.",
+      "impact": "The launch becomes insolvent or graduates without physically backed APT.",
+      "inherentRisk": { "likelihood": 4, "impact": 5, "rating": "critical" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_curve_math::quote_sell", "description": "Gross sell output must not exceed the real APT reserve." },
+        { "type": "onchain", "reference": "meme_launchpad::deposit_apt_payment", "description": "Fees are extracted to the Controller store before net reserve deposit." },
+        { "type": "onchain", "reference": "meme_launchpad fee claim entries", "description": "Claims use tracked fee balances and separate Controller custody." },
+        { "type": "test", "reference": "meme_trading_invariant_tests.move", "description": "Physical/store reserves, fee totals, supply, and random trading sequences are reconciled." }
+      ],
+      "residual": { "likelihood": 1, "impact": 5, "rating": "medium" },
+      "residualRisk": "Framework FA behavior and future accounting changes remain part of the external audit scope.",
+      "owner": "Move accounting owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-008",
+      "domain": "graduation-atomicity",
+      "title": "Graduation partially mutates market, assets, orders, or lifecycle",
+      "actors": ["ACTOR-KEEPER", "ACTOR-MEV"],
+      "assets": ["ASSET-CURVE-RESERVE", "ASSET-CLOB-COLLATERAL", "ASSET-LIFECYCLE"],
+      "boundaries": ["TB-ENTRY", "TB-ADAPTER", "TB-ASSET-CUSTODY"],
+      "securityProperties": ["SP-05", "SP-07", "SP-08"],
+      "attack": "A caller triggers graduation while Adapter authorization, market creation, deposit, or the final ladder placement fails.",
+      "impact": "Assets become stranded, a partial market remains, or the lifecycle claims graduation without usable liquidity.",
+      "inherentRisk": { "likelihood": 3, "impact": 5, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_launchpad::graduate_internal", "description": "Market creation, migration, Vault deposit, orders, ref destruction, and status transition execute in one transaction." },
+        { "type": "onchain", "reference": "meme_status::assert_transition", "description": "State transitions and existing market identity prevent repeated graduation." },
+        { "type": "test", "reference": "meme_graduation_atomicity_tests.move", "description": "Adapter, asset mismatch, deposit, order, and duplicate failure paths assert full rollback." }
+      ],
+      "residual": { "likelihood": 1, "impact": 5, "rating": "medium" },
+      "residualRisk": "Transaction atomicity prevents partial state but an unavailable Adapter can delay graduation.",
+      "owner": "Move integration owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-009",
+      "domain": "admin-governance",
+      "title": "Compromised administrator abuses templates, pause, authorization, or fee claims",
+      "actors": ["ACTOR-PACKAGE-ADMIN", "ACTOR-CLOB-ADMIN"],
+      "assets": ["ASSET-CONTROLLER", "ASSET-FEE-BALANCES", "ASSET-LIFECYCLE"],
+      "boundaries": ["TB-GOVERNANCE", "TB-ADAPTER"],
+      "securityProperties": ["SP-09", "SP-10"],
+      "attack": "A stolen admin key changes economic parameters, toggles unsafe state, authorizes an attacker, or redirects protocol fees.",
+      "impact": "New launches become unsafe, trading is censored, or protocol-owned funds are stolen.",
+      "inherentRisk": { "likelihood": 3, "impact": 5, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_config::assert_admin", "description": "Every configuration, pause, and protocol fee operation checks the stored administrator." },
+        { "type": "onchain", "reference": "meme_events and IntegratorAuthorizationChanged", "description": "Privileged changes emit indexable events." },
+        { "type": "test", "reference": "meme_governance_fee_tests.move", "description": "Authorization, pause restoration, and fee custody boundaries are tested." },
+        { "type": "operational", "reference": "docs/meme-v2-recovery.md", "description": "Containment closes creation and revokes Adapter access before recovery." }
+      ],
+      "residual": { "likelihood": 2, "impact": 4, "rating": "medium" },
+      "residualRisk": "The current admin is still a single signer; production requires the planned Aptos multisig and governance process.",
+      "owner": "Protocol governance owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-010",
+      "domain": "permissionless-keeper",
+      "title": "Permissionless keeper manipulates graduation timing or initial prices",
+      "actors": ["ACTOR-KEEPER", "ACTOR-MEV"],
+      "assets": ["ASSET-CLOB-COLLATERAL", "ASSET-LIFECYCLE"],
+      "boundaries": ["TB-ENTRY", "TB-ADAPTER"],
+      "securityProperties": ["SP-05", "SP-07"],
+      "attack": "A keeper attempts early graduation, supplies custom price inputs, or races another keeper to duplicate the market.",
+      "impact": "Graduation happens below threshold or initial liquidity is placed at attacker-selected prices.",
+      "inherentRisk": { "likelihood": 3, "impact": 4, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_launchpad::graduate_internal", "description": "The function checks stored threshold/state and derives all prices and sizes from immutable launch parameters." },
+        { "type": "onchain", "reference": "meme_graduation_math.move", "description": "The keeper cannot pass an anchor, ladder price, or inventory allocation." },
+        { "type": "test", "reference": "meme_graduation_tests.move", "description": "Below-threshold, repeated, precision, and complete permissionless graduation are tested." }
+      ],
+      "residual": { "likelihood": 1, "impact": 3, "rating": "low" },
+      "residualRisk": "A keeper can choose transaction timing after threshold but cannot choose economic outputs.",
+      "owner": "Move integration owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-011",
+      "domain": "package-upgrade",
+      "title": "Compatible upgrade silently expands privilege or changes economic behavior",
+      "actors": ["ACTOR-PACKAGE-ADMIN", "ACTOR-PACKAGE-CALLER"],
+      "assets": ["ASSET-SUPPLY", "ASSET-CONTROLLER", "ASSET-CURVE-RESERVE", "ASSET-CLOB-COLLATERAL"],
+      "boundaries": ["TB-PACKAGE-UPGRADE"],
+      "securityProperties": ["SP-11", "SP-12"],
+      "attack": "An upgrade preserves ABI compatibility while adding a privileged module, new ref getter, or altered settlement path.",
+      "impact": "All capability and accounting guarantees can be bypassed without changing existing public signatures.",
+      "inherentRisk": { "likelihood": 3, "impact": 5, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "Move.toml upgrade_policy=compatible", "description": "Aptos package ownership still gates publication and prevents arbitrary external replacement." },
+        { "type": "test", "reference": "offchain/test/meme-security-audit.test.js", "description": "The package-wide source hash and expected caller list fail on capability drift." },
+        { "type": "review", "reference": "docs/meme-v2-release.md", "description": "Release acceptance binds the source bundle hash to audit, canary evidence, and approvals." }
+      ],
+      "residual": { "likelihood": 1, "impact": 5, "rating": "medium" },
+      "residualRisk": "Technical gates cannot stop an authorized governance signer from approving malicious reviewed source.",
+      "owner": "Release security owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-012",
+      "domain": "slippage-deadline",
+      "title": "Transaction ordering turns a valid quote into an unfavorable execution",
+      "actors": ["ACTOR-MEV", "ACTOR-TRADER"],
+      "assets": ["ASSET-HOLDER-BALANCES", "ASSET-CURVE-RESERVE"],
+      "boundaries": ["TB-ENTRY"],
+      "securityProperties": ["SP-03"],
+      "attack": "An observer reorders curve trades around a victim transaction or a stale signed transaction executes after the expected quote window.",
+      "impact": "The victim receives fewer tokens or APT than intended.",
+      "inherentRisk": { "likelihood": 5, "impact": 4, "rating": "critical" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_launchpad buy_exact_in and sell_exact_in", "description": "Every trade requires caller-selected min_amount_out and deadline_secs." },
+        { "type": "test", "reference": "meme_curve_trading_tests.move", "description": "Expired deadlines and minimum-output violations abort before settlement." },
+        { "type": "operational", "reference": "frontend/src/components/MemeLaunchPage.tsx", "description": "The UI derives explicit slippage protection and a bounded deadline from a fresh chain quote." }
+      ],
+      "residual": { "likelihood": 2, "impact": 3, "rating": "medium" },
+      "residualRisk": "Users can still select weak slippage limits or submit through adversarial ordering infrastructure.",
+      "owner": "Trading UX owner",
+      "disposition": "mitigated"
+    },
+    {
+      "id": "TM-013",
+      "domain": "indexer-consistency",
+      "title": "Duplicate, stale, or reordered events corrupt the API projection",
+      "actors": ["ACTOR-INDEXER"],
+      "assets": ["ASSET-INDEX", "ASSET-LIFECYCLE"],
+      "boundaries": ["TB-INDEXER"],
+      "securityProperties": ["SP-13"],
+      "attack": "The backend restarts from a stale checkpoint, consumes an event twice, or receives older lifecycle events after newer ones.",
+      "impact": "The UI shows stale launch status, trades, or market association and may guide a user incorrectly.",
+      "inherentRisk": { "likelihood": 4, "impact": 3, "rating": "high" },
+      "controls": [
+        { "type": "onchain", "reference": "meme_events.move", "description": "Stable events and on-chain views remain the canonical source of truth." },
+        { "type": "test", "reference": "offchain/test/meme-projection.test.js", "description": "Duplicate consumption, out-of-order lifecycle events, and deterministic rebuilds are tested." },
+        { "type": "test", "reference": "offchain/test/meme-sqlite-store.test.js", "description": "Transactional rollback, u64 preservation, restart resume, deployment isolation, and network-reset rejection are tested." },
+        { "type": "operational", "reference": "docs/sqlite-projections.md", "description": "The single-replica SQLite boundary, durable volume, backup, reset detection, and rebuild procedure are documented." },
+        { "type": "operational", "reference": "scripts/meme-v2-rebuild-index.sh", "description": "Recovery reconciles chain counts, projection versions, and ledger lag after rebuild." }
+      ],
+      "residual": { "likelihood": 2, "impact": 2, "rating": "low" },
+      "residualRisk": "SQLite survives routine process restarts but remains a single-replica read model; lost or corrupt storage requires chain replay and reconciliation.",
+      "owner": "Indexer owner",
+      "disposition": "mitigated"
+    }
+  ]
+}

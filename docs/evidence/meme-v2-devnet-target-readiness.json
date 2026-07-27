@@ -1,0 +1,885 @@
+{
+  "schemaVersion": 1,
+  "evidenceType": "meme-v2-devnet-target-readiness",
+  "generatedAt": "2026-07-27T00:20:22.752Z",
+  "endpoint": "https://api.devnet.aptoslabs.com/v1",
+  "network": "devnet",
+  "chainId": "243",
+  "ledgerVersion": "91827992",
+  "ledgerTimestamp": "1785111622752578",
+  "deploymentConfigSha256": "4aa763fae97702deb98565a19fd4e0efca311e853e943e48d512fb0f16e0c968",
+  "target": {
+    "moduleAddress": "0x57d55cd7b34522864b38d03b5858ae59b79fa2a6bd38f99ed5281474f4acdbc1",
+    "packageName": "AptosClobSwap",
+    "upgradePolicy": {
+      "code": "1",
+      "name": "compatible"
+    },
+    "upgradeNumber": "1",
+    "sourceDigest": "7D0833468A35064F7DF0C20F4F4465C9DD7B068060AB66861C27D8C0FD9B9325",
+    "packageModules": [
+      "swap_clearinghouse",
+      "swap_events",
+      "swap_market_registry",
+      "swap_math",
+      "swap_router",
+      "swap_vault",
+      "test_faucet",
+      "token_factory"
+    ],
+    "publishedModules": [
+      {
+        "name": "swap_clearinghouse",
+        "bytecodeSha256": "7e958b66c1f13f05b898d1116a242f5c7c73ab43c4474bb9a57632e2a3d910f4",
+        "abiSha256": "d2be1c666653454d467463f4c9135437a9be4bfd1f06a9e01ef8773baa8d8335"
+      },
+      {
+        "name": "swap_events",
+        "bytecodeSha256": "5e2f60a12ed5aa0ad0a35ada84254d32cfb1d4ea32a9788143ac99e5e159b270",
+        "abiSha256": "bc61b01b34943c404751c705d191d940fc4362462afa825c1de0d4ae3cba94d2"
+      },
+      {
+        "name": "swap_market_registry",
+        "bytecodeSha256": "ed03556f440138e490fc41953006e79265e20efdbb13d37bbdae4bca908ecd85",
+        "abiSha256": "15de73541cc16e3816e98562c914049f97b3d7f54314cd380e14fe7db28f499d"
+      },
+      {
+        "name": "swap_math",
+        "bytecodeSha256": "9ab476e6491939eeeb4c9d94adcc557f04dc37e170bab7f3af7b0bb0219f1495",
+        "abiSha256": "b715fd72d297d11d15732e207ae432c9d4b7bad6ca0ff2f5acba2e9febc4255c"
+      },
+      {
+        "name": "swap_router",
+        "bytecodeSha256": "ee5dc2169f26125f985a9c38a67303005fba983206da5c40202c3e715606161b",
+        "abiSha256": "68ef5b579e66c64d2971e9de41d9c7793dfd5be8dbc22c90d2d1c01227f125fd"
+      },
+      {
+        "name": "swap_vault",
+        "bytecodeSha256": "03d1409f76350b15e76cafe472d662ed7c91d07fe23aa7ac4ae8f87f945c6de8",
+        "abiSha256": "1d2f98e2fc5ed2ecc47b4f637d2c06a1316c0bcf108752be28985b64e4db3d53"
+      },
+      {
+        "name": "test_faucet",
+        "bytecodeSha256": "e7625d1268faee4513c735d5a89a58c5c6de41d0f1afaf288747b50099c4cc76",
+        "abiSha256": "a489383d56362766d231a0c48db66e13292fe100b6830450993609e24f349133"
+      },
+      {
+        "name": "token_factory",
+        "bytecodeSha256": "843b409a0d9ce36a7e987773d573c5637bebd6bc31aa03fe206e3edea3390a85",
+        "abiSha256": "b744772bd49b548752629de7eb7ae2d4432b9a659bb9cf4138ea172ee95b6de2"
+      }
+    ],
+    "requiredClobModules": [
+      "swap_clearinghouse",
+      "swap_events",
+      "swap_market_registry",
+      "swap_math",
+      "swap_router",
+      "swap_vault",
+      "token_factory"
+    ],
+    "memeV2ModulesPresent": [],
+    "memeV2AlreadyPublished": false
+  },
+  "dependencies": [
+    {
+      "address": "0x5",
+      "modules": [
+        {
+          "name": "order_book_types",
+          "present": true,
+          "reportedAddress": "0x5",
+          "bytecodeSha256": "3e1fc904a93de77a1d4850ea8b00ffe2916907bfc4997368a5e41cb2e1cbbc1f",
+          "abiSha256": "8837256230fd53105c5d69e0059ba4e0a61a94056a0d32b099e47dcb3fa0f650",
+          "requiredFunctions": [
+            {
+              "name": "get_order_id_value",
+              "present": true,
+              "contract": {
+                "name": "get_order_id_value",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [
+                  "&0x5::order_book_types::OrderId"
+                ],
+                "return": [
+                  "u128"
+                ]
+              }
+            },
+            {
+              "name": "good_till_cancelled",
+              "present": true,
+              "contract": {
+                "name": "good_till_cancelled",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [],
+                "return": [
+                  "0x5::order_book_types::TimeInForce"
+                ]
+              }
+            },
+            {
+              "name": "immediate_or_cancel",
+              "present": true,
+              "contract": {
+                "name": "immediate_or_cancel",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [],
+                "return": [
+                  "0x5::order_book_types::TimeInForce"
+                ]
+              }
+            },
+            {
+              "name": "new_order_id_type",
+              "present": true,
+              "contract": {
+                "name": "new_order_id_type",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [
+                  "u128"
+                ],
+                "return": [
+                  "0x5::order_book_types::OrderId"
+                ]
+              }
+            },
+            {
+              "name": "post_only",
+              "present": true,
+              "contract": {
+                "name": "post_only",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [],
+                "return": [
+                  "0x5::order_book_types::TimeInForce"
+                ]
+              }
+            },
+            {
+              "name": "single_order_type",
+              "present": true,
+              "contract": {
+                "name": "single_order_type",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [],
+                "return": [
+                  "0x5::order_book_types::OrderType"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "address": "0x7",
+      "modules": [
+        {
+          "name": "market_clearinghouse_order_info",
+          "present": true,
+          "reportedAddress": "0x7",
+          "bytecodeSha256": "bba0f3395fec8347529f32eea9844c4081487b794744f4fcf9609dd60bea9ddf",
+          "abiSha256": "2ce28983bf2c7ab4c3a39f701ae2665ee94a280f20bbd5fbd1c69d5b05041e8f",
+          "requiredFunctions": [
+            {
+              "name": "into_inner",
+              "present": true,
+              "contract": {
+                "name": "into_inner",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop"
+                    ]
+                  }
+                ],
+                "params": [
+                  "0x7::market_clearinghouse_order_info::MarketClearinghouseOrderInfo<T0>"
+                ],
+                "return": [
+                  "address",
+                  "0x5::order_book_types::OrderId",
+                  "0x1::option::Option<0x1::string::String>",
+                  "bool",
+                  "u64",
+                  "0x5::order_book_types::TimeInForce",
+                  "0x5::order_book_types::OrderType",
+                  "0x1::option::Option<0x5::order_book_types::TriggerCondition>",
+                  "T0"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "market_types",
+          "present": true,
+          "reportedAddress": "0x7",
+          "bytecodeSha256": "793f5a8a2f5a61ca1a2714d7b771859f0c484acff967e14067e4be5e281ee061",
+          "abiSha256": "508ab79ab88f391ebb756cb4159c7afd60890920cfa2842c05f1df9baa040848",
+          "requiredFunctions": [
+            {
+              "name": "best_ask_price",
+              "present": true,
+              "contract": {
+                "name": "best_ask_price",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "&0x7::market_types::Market<T0>"
+                ],
+                "return": [
+                  "0x1::option::Option<u64>"
+                ]
+              }
+            },
+            {
+              "name": "best_bid_price",
+              "present": true,
+              "contract": {
+                "name": "best_bid_price",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "&0x7::market_types::Market<T0>"
+                ],
+                "return": [
+                  "0x1::option::Option<u64>"
+                ]
+              }
+            },
+            {
+              "name": "get_order_metadata_by_client_id",
+              "present": true,
+              "contract": {
+                "name": "get_order_metadata_by_client_id",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "&0x7::market_types::Market<T0>",
+                  "address",
+                  "0x1::string::String"
+                ],
+                "return": [
+                  "0x1::option::Option<T0>"
+                ]
+              }
+            },
+            {
+              "name": "new_callback_result_continue_matching",
+              "present": true,
+              "contract": {
+                "name": "new_callback_result_continue_matching",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "T0"
+                ],
+                "return": [
+                  "0x7::market_types::CallbackResult<T0>"
+                ]
+              }
+            },
+            {
+              "name": "new_callback_result_stop_matching",
+              "present": true,
+              "contract": {
+                "name": "new_callback_result_stop_matching",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "T0"
+                ],
+                "return": [
+                  "0x7::market_types::CallbackResult<T0>"
+                ]
+              }
+            },
+            {
+              "name": "new_market",
+              "present": true,
+              "contract": {
+                "name": "new_market",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "&signer",
+                  "&signer",
+                  "0x7::market_types::MarketConfig"
+                ],
+                "return": [
+                  "0x7::market_types::Market<T0>"
+                ]
+              }
+            },
+            {
+              "name": "new_market_clearinghouse_callbacks",
+              "present": true,
+              "contract": {
+                "name": "new_market_clearinghouse_callbacks",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  },
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "|&mut 0x7::market_types::Market<T0>,0x7::market_clearinghouse_order_info::MarketClearinghouseOrderInfo<T0>,0x7::market_clearinghouse_order_info::MarketClearinghouseOrderInfo<T0>,u128,u64,u64|0x7::market_types::SettleTradeResult<T1>",
+                  "|0x7::market_clearinghouse_order_info::MarketClearinghouseOrderInfo<T0>,u64|0x7::market_types::ValidationResult",
+                  "|address,&vector<u64>,&vector<u64>,&vector<u64>,&vector<u64>,&T0|0x7::market_types::ValidationResult",
+                  "|0x7::market_clearinghouse_order_info::MarketClearinghouseOrderInfo<T0>,u64|0x7::market_types::PlaceMakerOrderResult<T1>",
+                  "|0x7::market_clearinghouse_order_info::MarketClearinghouseOrderInfo<T0>,u64,bool|",
+                  "|address,0x5::order_book_types::OrderId,bool,u64,u64|",
+                  "|address,0x5::order_book_types::OrderId,&vector<u64>,&vector<u64>,&vector<u64>,&vector<u64>,&vector<u64>,&vector<u64>,&vector<u64>,&vector<u64>,&T0|",
+                  "|0x7::market_clearinghouse_order_info::MarketClearinghouseOrderInfo<T0>,u64|",
+                  "|&T0|vector<u8>"
+                ],
+                "return": [
+                  "0x7::market_types::MarketClearinghouseCallbacks<T0, T1>"
+                ]
+              }
+            },
+            {
+              "name": "new_market_config",
+              "present": true,
+              "contract": {
+                "name": "new_market_config",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [
+                  "bool",
+                  "bool",
+                  "u64",
+                  "bool",
+                  "u64"
+                ],
+                "return": [
+                  "0x7::market_types::MarketConfig"
+                ]
+              }
+            },
+            {
+              "name": "new_place_maker_order_result",
+              "present": true,
+              "contract": {
+                "name": "new_place_maker_order_result",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "0x1::option::Option<0x1::string::String>",
+                  "0x1::option::Option<T0>"
+                ],
+                "return": [
+                  "0x7::market_types::PlaceMakerOrderResult<T0>"
+                ]
+              }
+            },
+            {
+              "name": "new_settle_trade_result",
+              "present": true,
+              "contract": {
+                "name": "new_settle_trade_result",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "u64",
+                  "0x1::option::Option<0x1::string::String>",
+                  "0x1::option::Option<0x1::string::String>",
+                  "0x7::market_types::CallbackResult<T0>"
+                ],
+                "return": [
+                  "0x7::market_types::SettleTradeResult<T0>"
+                ]
+              }
+            },
+            {
+              "name": "new_validation_result",
+              "present": true,
+              "contract": {
+                "name": "new_validation_result",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [
+                  "0x1::option::Option<0x1::string::String>"
+                ],
+                "return": [
+                  "0x7::market_types::ValidationResult"
+                ]
+              }
+            },
+            {
+              "name": "order_cancellation_reason_cancelled_by_user",
+              "present": true,
+              "contract": {
+                "name": "order_cancellation_reason_cancelled_by_user",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [],
+                "params": [],
+                "return": [
+                  "0x7::market_types::OrderCancellationReason"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "order_operations",
+          "present": true,
+          "reportedAddress": "0x7",
+          "bytecodeSha256": "8bb624a0e71ca7062e3a292942c0c1722ffe18f443916d612399b74417ae09f5",
+          "abiSha256": "30f073591bcffa81cbea5e11ea94260718fa432ecbd006e145e27cc42f4a3923",
+          "requiredFunctions": [
+            {
+              "name": "cancel_order_with_client_id",
+              "present": true,
+              "contract": {
+                "name": "cancel_order_with_client_id",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  },
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "&mut 0x7::market_types::Market<T0>",
+                  "address",
+                  "0x1::string::String",
+                  "0x7::market_types::OrderCancellationReason",
+                  "0x1::string::String",
+                  "&0x7::market_types::MarketClearinghouseCallbacks<T0, T1>"
+                ],
+                "return": []
+              }
+            },
+            {
+              "name": "try_cancel_order",
+              "present": true,
+              "contract": {
+                "name": "try_cancel_order",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  },
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "&mut 0x7::market_types::Market<T0>",
+                  "address",
+                  "0x5::order_book_types::OrderId",
+                  "bool",
+                  "0x7::market_types::OrderCancellationReason",
+                  "0x1::string::String",
+                  "&0x7::market_types::MarketClearinghouseCallbacks<T0, T1>"
+                ],
+                "return": [
+                  "0x1::option::Option<0x5::single_order_types::SingleOrder<T0>>"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "order_placement",
+          "present": true,
+          "reportedAddress": "0x7",
+          "bytecodeSha256": "cdfc3166b927c20530843e29504ddb77f55824969137dffcd9992accadf3ae35",
+          "abiSha256": "f5ea5fbbe9184c121e712decfcad42a59455f0b93f5307991d0b9cf09b91eae2",
+          "requiredFunctions": [
+            {
+              "name": "destroy_order_match_result",
+              "present": true,
+              "contract": {
+                "name": "destroy_order_match_result",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "0x7::order_placement::OrderMatchResult<T0>"
+                ],
+                "return": [
+                  "0x5::order_book_types::OrderId",
+                  "u64",
+                  "0x1::option::Option<0x7::market_types::OrderCancellationReason>",
+                  "vector<T0>",
+                  "vector<u64>",
+                  "u32"
+                ]
+              }
+            },
+            {
+              "name": "place_limit_order",
+              "present": true,
+              "contract": {
+                "name": "place_limit_order",
+                "visibility": "public",
+                "isEntry": false,
+                "genericTypeParams": [
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  },
+                  {
+                    "constraints": [
+                      "copy",
+                      "drop",
+                      "store"
+                    ]
+                  }
+                ],
+                "params": [
+                  "&mut 0x7::market_types::Market<T0>",
+                  "&signer",
+                  "u64",
+                  "u64",
+                  "bool",
+                  "0x5::order_book_types::TimeInForce",
+                  "0x1::option::Option<0x5::order_book_types::TriggerCondition>",
+                  "T0",
+                  "0x1::option::Option<0x1::string::String>",
+                  "u32",
+                  "bool",
+                  "&0x7::market_types::MarketClearinghouseCallbacks<T0, T1>"
+                ],
+                "return": [
+                  "0x7::order_placement::OrderMatchResult<T1>"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "deployment network is Devnet",
+      "pass": true,
+      "detail": "expected devnet, received devnet"
+    },
+    {
+      "name": "deployment module address is valid",
+      "pass": true,
+      "detail": "invalid module address 0x57d55cd7b34522864b38d03b5858ae59b79fa2a6bd38f99ed5281474f4acdbc1"
+    },
+    {
+      "name": "ledger chain ID is valid",
+      "pass": true,
+      "detail": "invalid chain ID 243"
+    },
+    {
+      "name": "deployment chain ID matches live ledger",
+      "pass": true,
+      "detail": "deployment=243 ledger=243"
+    },
+    {
+      "name": "ledger version is valid",
+      "pass": true,
+      "detail": "invalid ledger version 91827992"
+    },
+    {
+      "name": "ledger timestamp is valid",
+      "pass": true,
+      "detail": "invalid ledger timestamp 1785111622752578"
+    },
+    {
+      "name": "AptosClobSwap PackageRegistry entry exists",
+      "pass": true,
+      "detail": "PackageRegistry does not contain AptosClobSwap"
+    },
+    {
+      "name": "target package uses compatible upgrade policy",
+      "pass": true,
+      "detail": "expected compatible policy 1, received 1 (compatible)"
+    },
+    {
+      "name": "target package upgrade number is valid",
+      "pass": true,
+      "detail": "invalid upgrade number 1"
+    },
+    {
+      "name": "target package source digest is present",
+      "pass": true,
+      "detail": "source digest must be a 64-character hexadecimal value"
+    },
+    {
+      "name": "required CLOB module swap_clearinghouse is published",
+      "pass": true,
+      "detail": "swap_clearinghouse is missing from account modules"
+    },
+    {
+      "name": "required CLOB module swap_clearinghouse belongs to AptosClobSwap",
+      "pass": true,
+      "detail": "swap_clearinghouse is missing from PackageRegistry metadata"
+    },
+    {
+      "name": "required CLOB module swap_events is published",
+      "pass": true,
+      "detail": "swap_events is missing from account modules"
+    },
+    {
+      "name": "required CLOB module swap_events belongs to AptosClobSwap",
+      "pass": true,
+      "detail": "swap_events is missing from PackageRegistry metadata"
+    },
+    {
+      "name": "required CLOB module swap_market_registry is published",
+      "pass": true,
+      "detail": "swap_market_registry is missing from account modules"
+    },
+    {
+      "name": "required CLOB module swap_market_registry belongs to AptosClobSwap",
+      "pass": true,
+      "detail": "swap_market_registry is missing from PackageRegistry metadata"
+    },
+    {
+      "name": "required CLOB module swap_math is published",
+      "pass": true,
+      "detail": "swap_math is missing from account modules"
+    },
+    {
+      "name": "required CLOB module swap_math belongs to AptosClobSwap",
+      "pass": true,
+      "detail": "swap_math is missing from PackageRegistry metadata"
+    },
+    {
+      "name": "required CLOB module swap_router is published",
+      "pass": true,
+      "detail": "swap_router is missing from account modules"
+    },
+    {
+      "name": "required CLOB module swap_router belongs to AptosClobSwap",
+      "pass": true,
+      "detail": "swap_router is missing from PackageRegistry metadata"
+    },
+    {
+      "name": "required CLOB module swap_vault is published",
+      "pass": true,
+      "detail": "swap_vault is missing from account modules"
+    },
+    {
+      "name": "required CLOB module swap_vault belongs to AptosClobSwap",
+      "pass": true,
+      "detail": "swap_vault is missing from PackageRegistry metadata"
+    },
+    {
+      "name": "required CLOB module token_factory is published",
+      "pass": true,
+      "detail": "token_factory is missing from account modules"
+    },
+    {
+      "name": "required CLOB module token_factory belongs to AptosClobSwap",
+      "pass": true,
+      "detail": "token_factory is missing from PackageRegistry metadata"
+    },
+    {
+      "name": "0x5 and 0x7 required ABI functions are compatible",
+      "pass": true,
+      "detail": "all required modules and functions are present"
+    },
+    {
+      "name": "0x5::order_book_types bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module address, bytecode, or ABI hash is invalid"
+    },
+    {
+      "name": "0x7::market_clearinghouse_order_info bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module address, bytecode, or ABI hash is invalid"
+    },
+    {
+      "name": "0x7::market_types bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module address, bytecode, or ABI hash is invalid"
+    },
+    {
+      "name": "0x7::order_operations bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module address, bytecode, or ABI hash is invalid"
+    },
+    {
+      "name": "0x7::order_placement bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module address, bytecode, or ABI hash is invalid"
+    },
+    {
+      "name": "target module swap_clearinghouse bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    },
+    {
+      "name": "target module swap_events bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    },
+    {
+      "name": "target module swap_market_registry bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    },
+    {
+      "name": "target module swap_math bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    },
+    {
+      "name": "target module swap_router bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    },
+    {
+      "name": "target module swap_vault bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    },
+    {
+      "name": "target module test_faucet bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    },
+    {
+      "name": "target module token_factory bytecode and ABI hashes are valid",
+      "pass": true,
+      "detail": "module bytecode or ABI hash is unavailable"
+    }
+  ],
+  "violations": [],
+  "passed": true
+}

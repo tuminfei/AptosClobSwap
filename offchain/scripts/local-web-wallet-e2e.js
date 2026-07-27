@@ -1,15 +1,26 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { createWebWalletSession, submitWebWalletEntry, verifyWebWalletSession } from "../../frontend/web-wallet.mjs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import {
+  createWebWalletSession,
+  submitWebWalletEntry,
+  verifyWebWalletSession,
+  webWalletMaxGasAmount,
+} from "../../frontend/web-wallet.mjs";
+import { buildGasReport } from "../src/gas-report.js";
 
 const projectDir = resolve(import.meta.dirname, "../..");
 const deploymentPath = resolve(process.env.LOCAL_E2E_DEPLOYMENT ?? `${projectDir}/.localnet/deployment.json`);
 const deployment = JSON.parse(await readFile(deploymentPath, "utf8"));
 const appUrl = (process.env.LOCAL_E2E_APP_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+const gasReportPath = resolve(
+  process.env.LOCAL_E2E_GAS_REPORT
+    ?? `${projectDir}/.localnet/meme-v2-gas-report.json`,
+);
 const moduleAddress = deployment.moduleAddress;
 const marketId = String(deployment.market?.id ?? "0");
 const runId = Date.now().toString(36).slice(-7).toUpperCase();
+const gasRecords = [];
 
 assert.equal(deployment.network, "local", "Local Web Wallet E2E requires a Localnet deployment");
 assert.match(moduleAddress, /^0x[0-9a-f]+$/i, "deployment module address is invalid");
@@ -56,9 +67,28 @@ function entry(moduleName, functionName, args = []) {
   };
 }
 
-async function submit(actor, moduleName, functionName, args = []) {
-  const result = await submitWebWalletEntry(actor, entry(moduleName, functionName, args));
+async function submit(
+  actor,
+  moduleName,
+  functionName,
+  args = [],
+  gasScenario = null,
+) {
+  const functionId = `${moduleAddress}::${moduleName}::${functionName}`;
+  const result = await submitWebWalletEntry(
+    actor,
+    entry(moduleName, functionName, args),
+  );
   assert.equal(result.committed?.success, true, `${moduleName}::${functionName} did not commit successfully`);
+  if (gasScenario) {
+    gasRecords.push({
+      scenario: gasScenario,
+      function: functionId,
+      transactionHash: result.committed.hash,
+      gasUsed: String(result.committed.gas_used),
+      maxGasAmount: String(webWalletMaxGasAmount(functionId)),
+    });
+  }
   return result.committed;
 }
 
@@ -85,13 +115,18 @@ async function vaultBalance(actor, owner, asset) {
   return { available: BigInt(available), reserved: BigInt(reserved) };
 }
 
-async function fundApt(actor) {
-  const result = await requestJson(`${appUrl}/v1/faucet/apt`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ address: actor.address }),
-  });
-  assert(BigInt(result.amount) > 0n);
+async function fundApt(actor, minimumOctas = 1_000_000_000n) {
+  let funded = 0n;
+  while (funded < minimumOctas) {
+    const result = await requestJson(`${appUrl}/v1/faucet/apt`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ address: actor.address }),
+    });
+    const amount = BigInt(result.amount);
+    assert(amount > 0n);
+    funded += amount;
+  }
 }
 
 function event(transaction, suffix) {
@@ -102,6 +137,17 @@ const trader = session(process.env.LOCAL_E2E_TRADER_SEED ?? 641);
 const maker = session(process.env.LOCAL_E2E_MAKER_SEED ?? 642);
 const baseAsset = deployment.assets.base.address;
 const quoteAsset = deployment.assets.quote.address;
+const memeTemplateId = String(deployment.meme?.templateId ?? "0");
+const meme = {
+  launchId: null,
+  metadataAddress: null,
+  marketId: null,
+  boughtAmount: 0n,
+};
+const retryMeme = {
+  launchId: null,
+  marketId: null,
+};
 
 await step("application, deployment, and Web Wallet verification", async () => {
   assert.deepEqual(await requestJson(`${appUrl}/health`), { status: "ok" });
@@ -211,6 +257,163 @@ await step("atomic token and APT market creation uses the Web Wallet gas profile
   assert.equal(BigInt(await scalar(trader, "swap_market_registry", "market_count")), marketCount + 1n);
 });
 
+await step("Web Wallet creates a Meme from the Localnet economic template", async () => {
+  meme.launchId = await scalar(trader, "meme_registry", "launch_count");
+  const transaction = await submit(trader, "meme_launchpad", "create_meme", [
+    memeTemplateId,
+    `Web Meme ${runId}`,
+    `M${runId}`,
+    "",
+    "",
+  ], "create_meme");
+  const created = event(transaction, "::meme_events::MemeCreated");
+  assert(created, "MemeCreated event is missing");
+  assert.equal(String(created.data.launch_id), meme.launchId);
+  meme.metadataAddress = await scalar(
+    trader,
+    "meme_registry",
+    "metadata_address",
+    [meme.launchId],
+  );
+});
+
+await step("Web Wallet buys and sells against the Meme bonding curve", async () => {
+  const deadline = String(Math.floor(Date.now() / 1_000) + 600);
+  const buyQuote = await view(trader, "meme_launchpad", "quote_buy", [meme.launchId, "100000"]);
+  const bought = await submit(trader, "meme_launchpad", "buy_exact_in", [
+    meme.launchId,
+    "100000",
+    String(buyQuote[0]),
+    deadline,
+  ], "curve_buy");
+  const buyEvent = event(bought, "::meme_events::CurveTrade");
+  assert(buyEvent && String(buyEvent.data.is_buy) === "true");
+  meme.boughtAmount = BigInt(buyEvent.data.amount_out);
+  assert(meme.boughtAmount > 4n);
+
+  const sellAmount = (meme.boughtAmount / 4n).toString();
+  const sellQuote = await view(trader, "meme_launchpad", "quote_sell", [
+    meme.launchId,
+    sellAmount,
+  ]);
+  const sold = await submit(trader, "meme_launchpad", "sell_exact_in", [
+    meme.launchId,
+    sellAmount,
+    String(sellQuote[0]),
+    deadline,
+  ], "curve_sell");
+  const sellEvent = event(sold, "::meme_events::CurveTrade");
+  assert(sellEvent && String(sellEvent.data.is_buy) === "false");
+
+  const portfolio = await requestJson(`${appUrl}/v1/wallet/balances?owner=${trader.address}`);
+  const asset = portfolio.assets.find(
+    (candidate) => candidate.asset.toLowerCase().replace(/^0x0+/, "0x")
+      === meme.metadataAddress.toLowerCase().replace(/^0x0+/, "0x"),
+  );
+  assert(asset, "Pre-graduation Meme asset is missing from the wallet portfolio");
+  assert(BigInt(asset.wallet) > 0n);
+});
+
+await step("threshold buy graduates atomically and exposes its CLOB market", async () => {
+  const deadline = String(Math.floor(Date.now() / 1_000) + 600);
+  const graduationBuy = "1000000";
+  const quote = await view(trader, "meme_launchpad", "quote_buy", [
+    meme.launchId,
+    graduationBuy,
+  ]);
+  const transaction = await submit(
+    trader,
+    "meme_launchpad",
+    "buy_exact_in_and_graduate",
+    [meme.launchId, graduationBuy, String(quote[0]), deadline],
+    "automatic_graduation",
+  );
+  const graduated = event(transaction, "::meme_events::MemeGraduated");
+  assert(graduated, "MemeGraduated event is missing");
+  meme.marketId = String(graduated.data.market_id);
+  assert.equal(await scalar(trader, "meme_launchpad", "status", [meme.launchId]), "4");
+  const marketOption = await view(trader, "meme_launchpad", "market_id", [meme.launchId]);
+  assert.equal(String(marketOption[0]?.vec?.[0] ?? marketOption[0]), meme.marketId);
+
+  const detail = await requestJson(`${appUrl}/v1/memes/${meme.launchId}`);
+  assert.equal(detail.status, "clob_active");
+  assert.equal(detail.marketId, meme.marketId);
+  let marketDiscovered = false;
+  for (let attempt = 0; attempt < 30 && !marketDiscovered; attempt += 1) {
+    const markets = await requestJson(`${appUrl}/v1/markets`);
+    marketDiscovered = markets.markets.some(
+      (candidate) => String(candidate.id) === meme.marketId,
+    );
+    if (!marketDiscovered) await new Promise((resolveDelay) => setTimeout(resolveDelay, 500));
+  }
+  assert(marketDiscovered, "Graduated CLOB market was not discovered by the frontend API");
+});
+
+await step("graduated Meme executes an IOC trade on its CLOB market", async () => {
+  const deposited = 1_000n;
+  await submit(trader, "swap_vault", "deposit", [
+    meme.metadataAddress,
+    deposited.toString(),
+  ]);
+  let book = { bids: [] };
+  for (let attempt = 0; attempt < 30 && book.bids.length === 0; attempt += 1) {
+    book = await requestJson(
+      `${appUrl}/v1/markets/${meme.marketId}/depth?limit=5`,
+    );
+    if (book.bids.length === 0) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 500));
+    }
+  }
+  assert(book.bids.length > 0, "Graduated market has no seeded bid liquidity");
+  const transaction = await submit(trader, "swap_router", "swap_exact_in", [
+    meme.marketId,
+    false,
+    deposited.toString(),
+    "1",
+    String(book.bids[0].price),
+    20,
+  ], "post_graduation_clob_ioc");
+  const swap = event(transaction, "::swap_events::SwapExecuted");
+  assert(swap && String(swap.data.is_buy) === "false");
+});
+
+await step("permissionless graduation succeeds as a retryable transaction", async () => {
+  retryMeme.launchId = await scalar(trader, "meme_registry", "launch_count");
+  await submit(trader, "meme_launchpad", "create_meme", [
+    memeTemplateId,
+    `Retry Meme ${runId}`,
+    `R${runId}`,
+    "",
+    "",
+  ]);
+  const deadline = String(Math.floor(Date.now() / 1_000) + 600);
+  const thresholdBuy = "1000000";
+  const quote = await view(trader, "meme_launchpad", "quote_buy", [
+    retryMeme.launchId,
+    thresholdBuy,
+  ]);
+  await submit(trader, "meme_launchpad", "buy_exact_in", [
+    retryMeme.launchId,
+    thresholdBuy,
+    String(quote[0]),
+    deadline,
+  ]);
+  assert.equal(
+    await scalar(trader, "meme_launchpad", "status", [retryMeme.launchId]),
+    "2",
+  );
+  const transaction = await submit(
+    maker,
+    "meme_launchpad",
+    "graduate",
+    [retryMeme.launchId],
+    "permissionless_graduation",
+  );
+  const graduated = event(transaction, "::meme_events::MemeGraduated");
+  assert(graduated, "Permissionless MemeGraduated event is missing");
+  retryMeme.marketId = String(graduated.data.market_id);
+});
+
 await step("frontend read APIs expose the Web Wallet activity", async () => {
   const paths = [
     "/v1/markets",
@@ -220,8 +423,25 @@ await step("frontend read APIs expose the Web Wallet activity", async () => {
     `/v1/markets/${marketId}/candles?interval=1m&limit=20`,
     `/v1/markets/${marketId}/orders?owner=${trader.address}&limit=100`,
     `/v1/vault/balance?owner=${trader.address}&asset=${baseAsset}`,
+    "/v1/memes",
+    `/v1/memes/${meme.launchId}/trades?limit=10`,
+    `/v1/memes/${meme.launchId}/progress`,
   ];
   for (const path of paths) await requestJson(`${appUrl}${path}`);
 });
 
-process.stdout.write(`\nLocal Web Wallet E2E passed for ${trader.address}.\n`);
+const gasReport = buildGasReport({
+  network: deployment.network,
+  chainId: deployment.chainId,
+  moduleAddress,
+  templateId: memeTemplateId,
+  trader: trader.address,
+  automaticGraduationMarketId: meme.marketId,
+  permissionlessGraduationMarketId: retryMeme.marketId,
+}, gasRecords);
+await mkdir(dirname(gasReportPath), { recursive: true });
+await writeFile(gasReportPath, `${JSON.stringify(gasReport, null, 2)}\n`);
+
+process.stdout.write(
+  `\nLocal Web Wallet E2E passed for ${trader.address}.\nGas report: ${gasReportPath}\n`,
+);

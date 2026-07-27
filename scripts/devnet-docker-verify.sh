@@ -64,6 +64,35 @@ if [[ "$actual_chain_id" != "$expected_chain_id" ]]; then
 fi
 
 curl -fsS --max-time 15 "$rest_url/accounts/$module_address/module/swap_router" >/dev/null
+curl -fsS --max-time 15 "$rest_url/accounts/$module_address/module/meme_launchpad" >/dev/null
+
+release_mode="$(jq -r '.releaseMode // empty' "$DEPLOYMENT_FILE")"
+if [[ "$release_mode" == "devnet-canary" ]]; then
+  controller_address="$(jq -r '.meme.controllerAddress // empty' "$DEPLOYMENT_FILE")"
+  recorded_creation="$(jq -r '.meme.creationEnabled // empty' "$DEPLOYMENT_FILE")"
+  if [[ -z "$controller_address" || "$recorded_creation" != "false" ]]; then
+    echo "Devnet canary deployment must record a Controller and closed creation." >&2
+    exit 1
+  fi
+  creation_payload="$(jq -nc \
+    --arg function "$module_address::meme_config::creation_enabled" \
+    '{function: $function, type_arguments: [], arguments: []}')"
+  creation_enabled="$(curl -fsS --max-time 15 -X POST "$rest_url/view" \
+    -H 'Content-Type: application/json' \
+    -d "$creation_payload" | jq -r '.[0]')"
+  adapter_payload="$(jq -nc \
+    --arg function "$module_address::meme_market_adapter::is_integrator_authorized" \
+    --arg controller "$controller_address" \
+    '{function: $function, type_arguments: [], arguments: [$controller]}')"
+  adapter_authorized="$(curl -fsS --max-time 15 -X POST "$rest_url/view" \
+    -H 'Content-Type: application/json' \
+    -d "$adapter_payload" | jq -r '.[0]')"
+  if [[ "$creation_enabled" != "false" || "$adapter_authorized" != "true" ]]; then
+    echo "Unsafe Meme V2 runtime state: creation=$creation_enabled adapter=$adapter_authorized." >&2
+    exit 1
+  fi
+fi
+
 markets="$(curl -fsS --max-time 20 "$BASE_URL/v1/markets")"
 jq -e '.markets | type == "array"' <<<"$markets" >/dev/null
 market_count="$(jq '.markets | length' <<<"$markets")"
@@ -71,5 +100,9 @@ market_count="$(jq '.markets | length' <<<"$markets")"
 echo "Devnet verification passed."
 echo "  Chain ID: $actual_chain_id"
 echo "  Module: $module_address"
+if [[ "$release_mode" == "devnet-canary" ]]; then
+  echo "  Meme creation: closed"
+  echo "  Controller Adapter: authorized"
+fi
 echo "  Markets: $market_count"
 echo "  Application: $BASE_URL"

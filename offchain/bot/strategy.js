@@ -1,3 +1,9 @@
+import {
+  createSeededRandom,
+  normalRandom,
+  randomInteger,
+} from "./random.js";
+
 const BPS = 10_000n;
 
 function alignDown(value, step) {
@@ -25,14 +31,6 @@ function absolute(value) {
   return value < 0n ? -value : value;
 }
 
-function randomInteger(random, minimumValue, maximumValue) {
-  if (minimumValue === maximumValue) return minimumValue;
-  return minimumValue + Math.min(
-    maximumValue - minimumValue,
-    Math.floor(random() * (maximumValue - minimumValue + 1)),
-  );
-}
-
 function randomLotSize(random, lotSize, minimumLots, maximumLots) {
   const range = maximumLots - minimumLots;
   const biased = Math.pow(random(), 2.2);
@@ -40,22 +38,7 @@ function randomLotSize(random, lotSize, minimumLots, maximumLots) {
   return BigInt(lots) * lotSize;
 }
 
-export function normalRandom(random) {
-  const first = Math.max(random(), Number.EPSILON);
-  const second = random();
-  return Math.sqrt(-2 * Math.log(first)) * Math.cos(2 * Math.PI * second);
-}
-
-export function createSeededRandom(seed) {
-  let value = seed >>> 0;
-  return () => {
-    value += 0x6d2b79f5;
-    let result = value;
-    result = Math.imul(result ^ result >>> 15, result | 1);
-    result ^= result + Math.imul(result ^ result >>> 7, result | 61);
-    return ((result ^ result >>> 14) >>> 0) / 4_294_967_296;
-  };
-}
+export { createSeededRandom, normalRandom };
 
 export function buildLiquidityPlan(config, market, cycle, sessionId, random = () => 0.5) {
   const bestBid = market.bestBid == null ? null : BigInt(market.bestBid);

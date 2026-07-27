@@ -13,27 +13,34 @@ Always re-run the dependency gate immediately before publication because Devnet 
 From `aptos-move/aptos-clob-swap`:
 
 ```bash
-./scripts/devnet-deploy.sh --check-only
-./scripts/devnet-init.sh
-source .devnet/profile.env
-./scripts/devnet-deploy.sh --no-fund
+./scripts/devnet-release.sh --preflight-only
+./scripts/devnet-release.sh
 ```
 
-The first command reads the current official Devnet chain ID and verifies all
-imported `0x5` and `0x7` ABIs without creating a profile or submitting a
-transaction. Continue only when it reports `Result: COMPATIBLE`.
+The preflight first validates the current Move scope against the frozen audit
+handoff, approved independent attestation, closed findings register, and
+restricted canary config. Only after that offline gate passes does it read the
+current Devnet chain ID and verify all imported `0x5` and `0x7` ABIs. It does
+not create or read a profile and submits no transaction.
 
-`devnet-init.sh` creates or reuses the isolated profile, prints its public address, requests Faucet APT only when its balance is below the configured minimum, and writes `.devnet/profile.env`. The environment file contains paths, endpoints, profile name, and public address; it never contains the private key.
+The write command creates or reuses the isolated profile, publishes the
+combined Package, initializes Meme V2 with the restricted template, verifies
+the complete deployment, and keeps global Meme creation closed.
 
 The deployment command then performs these steps:
 
-1. Rechecks the Devnet chain ID and dependency ABIs.
+1. Rechecks independent-audit admission, Devnet chain ID, and dependency ABIs.
 2. Creates an isolated Aptos CLI profile under `.devnet/deployer/` when needed.
 3. Requests Devnet APT from the configured Faucet and checks the gas balance.
 4. Compiles and runs all Move tests with the publisher named address.
-5. Publishes the package and runs every module initializer.
-6. Verifies all expected modules and the `market_count` view on chain.
-7. Writes `.devnet/deployment.json` for the API and frontend.
+5. Publishes the single CLOB + Meme package.
+6. Initializes Adapter, Controller, launch/graduation templates and restores Adapter authorization.
+7. Verifies the on-chain template and confirms Meme creation remains closed.
+8. Writes the unified `.devnet/deployment.json` for the API and frontend.
+
+`MV2-904` and `MV2-905` are genuine external prerequisites. Until the auditor
+replaces the placeholder attestation/findings and signs the frozen source
+bundle, both preflight and write publication intentionally fail closed.
 
 The generated `.devnet/` directory is ignored by Git because its profile contains a private key. Never expose this directory through the frontend, commit it, or copy it into logs. The initializer applies mode `0700` to the profile directory and mode `0600` to the CLI config and environment file.
 
@@ -116,7 +123,9 @@ The script accepts these environment overrides:
 | `APTOS_DEVNET_GAS_PRICE` | Optional publication gas unit price |
 | `APTOS_DEVNET_MAX_GAS` | Optional publication maximum gas units |
 
-Run `./scripts/devnet-init.sh --help` and `./scripts/devnet-deploy.sh --help` for command-line options.
+Run `./scripts/devnet-release.sh --help` for the canonical workflow.
+`devnet-init.sh` and `devnet-deploy.sh` remain lower-level operational tools;
+write-mode `devnet-deploy.sh` still enforces the same audit admission.
 
 ## Start the application
 
@@ -137,27 +146,34 @@ For the recommended container deployment, keep publication on the host and run
 the frontend/backend as separate Docker services:
 
 ```bash
-./scripts/devnet-docker-deploy.sh
+./scripts/devnet-release.sh --start-docker
 ```
+
+Use `--bind 0.0.0.0 --port 3300` explicitly in automation when desired.
 
 Use `./scripts/devnet-docker-start.sh` to reuse an existing publication.
 Architecture, secret handling, Bot startup, verification, and operations are
 documented in `docs/devnet-docker.md`.
 
-To run the complete compatibility-check, profile initialization, publication,
-verification, and application startup workflow with one command:
+To publish and start the host runtime:
 
 ```bash
 export NODE_API_KEY="<your Aptos API key>"
-./scripts/devnet-redeploy.sh
+./scripts/devnet-release.sh --start-host
 ```
 
-Use `./scripts/devnet-redeploy.sh --no-start` to publish without starting the
-application, or `--no-fund` when the isolated profile already has enough APT.
+Use `--no-fund` when the isolated profile already has enough APT.
 
 The API exposes this configuration through `/v1/config`. The frontend initializes Wallet Adapter with `Network.DEVNET`, uses the configured Devnet REST endpoint for views and confirmations, and discovers all registered market engines dynamically.
 
-The public Aptos endpoint applies an anonymous-IP compute limit. `NODE_API_KEY` is used only by the off-chain market projection service. The reference projection does not scan transactions while the registry has zero markets and limits its first event scan to the latest 1,000 ledger versions. Override that development window with `CHAIN_PROJECTION_HISTORY_LIMIT`; production deployments should use a persistent indexer rather than increasing it without a bound.
+The public Aptos endpoint applies an anonymous-IP compute limit. `NODE_API_KEY`
+is used only by the off-chain market projection service. The CLOB projection
+does not scan transactions while the registry has zero markets and limits its
+first event scan to the latest 1,000 ledger versions. Override that development
+window with `CHAIN_PROJECTION_HISTORY_LIMIT`. Both CLOB and Meme projections
+use `.devnet/projections.sqlite` by default and resume from their independent
+durable checkpoints; see `sqlite-projections.md`. Production multi-replica
+deployments should use a scalable highly available indexer.
 
 The frontend supports two isolated chain-transaction modes. **Extension Wallet** is the default and uses the deployment REST URL from `/v1/config` for views and confirmation. **Web Wallet** is explicitly activated in **Settings** and uses its own browser-configured RPC URL, Bearer API key, and Ed25519 private key for reads and writes.
 

@@ -23,6 +23,11 @@ DEVNET_DIR="${APTOS_DEVNET_DIR:-$PROJECT_DIR/.devnet}"
 PROFILE_DIR="${APTOS_DEVNET_PROFILE_DIR:-$DEVNET_DIR/deployer}"
 DEPLOYMENT_FILE="${APTOS_DEVNET_DEPLOYMENT_FILE:-$DEVNET_DIR/deployment.json}"
 PRIVATE_KEY_FILE="${APTOS_DEVNET_PRIVATE_KEY_FILE:-}"
+CANARY_CONFIG_FILE="${APTOS_DEVNET_CANARY_CONFIG:-$PROJECT_DIR/config/meme-v2.devnet-canary.json}"
+AUDIT_MANIFEST_FILE="${APTOS_DEVNET_AUDIT_MANIFEST:-$PROJECT_DIR/.audit/meme-v2-security-manifest.json}"
+AUDIT_ATTESTATION_FILE="${APTOS_DEVNET_AUDIT_ATTESTATION:-$PROJECT_DIR/.release/meme-v2-audit-attestation.json}"
+AUDIT_FINDINGS_FILE="${APTOS_DEVNET_AUDIT_FINDINGS:-$PROJECT_DIR/.release/meme-v2-audit-findings.json}"
+AUDIT_HANDOFF_ROOT="${APTOS_DEVNET_AUDIT_HANDOFF_ROOT:-$PROJECT_DIR/.audit/handoff}"
 FUND_ACCOUNT=1
 CHECK_ONLY=0
 
@@ -41,6 +46,11 @@ Options:
   --rest-url <url>           Devnet REST v1 endpoint
   --faucet-url <url>         Devnet Faucet endpoint
   --deployment <path>        Output deployment JSON path
+  --canary-config <path>     Restricted Meme V2 Devnet configuration
+  --audit-manifest <path>    Clean Move audit manifest
+  --audit-attestation <path> Independent auditor attestation
+  --audit-findings <path>    Final itemized audit findings register
+  --audit-handoff-root <p>   Root containing frozen audit handoffs
   --no-fund                  Do not request Devnet APT from the Faucet
   -h, --help                 Show this help
 
@@ -48,6 +58,9 @@ Environment overrides:
   APTOS_BIN, APTOS_DEVNET_REST_URL, APTOS_DEVNET_FAUCET_URL,
   APTOS_DEVNET_PROFILE, APTOS_DEVNET_PROFILE_DIR,
   APTOS_DEVNET_PRIVATE_KEY_FILE, APTOS_DEVNET_DEPLOYMENT_FILE,
+  APTOS_DEVNET_CANARY_CONFIG, APTOS_DEVNET_AUDIT_MANIFEST,
+  APTOS_DEVNET_AUDIT_ATTESTATION, APTOS_DEVNET_AUDIT_FINDINGS,
+  APTOS_DEVNET_AUDIT_HANDOFF_ROOT,
   APTOS_DEVNET_CHAIN_ID,
   APTOS_DEVNET_FUND_AMOUNT, APTOS_DEVNET_GAS_PRICE, APTOS_DEVNET_MAX_GAS,
   FAUCET_AUTH_TOKEN, NODE_API_KEY
@@ -63,6 +76,11 @@ while (($# > 0)); do
     --rest-url) REST_URL="${2:?Missing value for --rest-url}"; shift 2 ;;
     --faucet-url) FAUCET_URL="${2:?Missing value for --faucet-url}"; shift 2 ;;
     --deployment) DEPLOYMENT_FILE="${2:?Missing value for --deployment}"; shift 2 ;;
+    --canary-config) CANARY_CONFIG_FILE="${2:?Missing value for --canary-config}"; shift 2 ;;
+    --audit-manifest) AUDIT_MANIFEST_FILE="${2:?Missing value for --audit-manifest}"; shift 2 ;;
+    --audit-attestation) AUDIT_ATTESTATION_FILE="${2:?Missing value for --audit-attestation}"; shift 2 ;;
+    --audit-findings) AUDIT_FINDINGS_FILE="${2:?Missing value for --audit-findings}"; shift 2 ;;
+    --audit-handoff-root) AUDIT_HANDOFF_ROOT="${2:?Missing value for --audit-handoff-root}"; shift 2 ;;
     --no-fund) FUND_ACCOUNT=0; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -89,6 +107,27 @@ ensure_aptos_cli() {
 require_command curl
 require_command jq
 require_command node
+
+if [[ "$CHECK_ONLY" == "0" ]]; then
+  echo "Checking offline Meme V2 Devnet release admission..."
+  admission_command=(
+    node "$PROJECT_DIR/offchain/scripts/check-meme-v2-canary-admission.js"
+    --project-dir "$PROJECT_DIR"
+    --canary-config "$CANARY_CONFIG_FILE"
+    --audit-manifest "$AUDIT_MANIFEST_FILE"
+    --audit-attestation "$AUDIT_ATTESTATION_FILE"
+    --audit-findings "$AUDIT_FINDINGS_FILE"
+    --audit-handoff-root "$AUDIT_HANDOFF_ROOT"
+    --json
+  )
+  if ! admission_report="$("${admission_command[@]}")"; then
+    if [[ -n "$admission_report" ]]; then
+      printf '%s\n' "$admission_report" >&2
+    fi
+    echo "Devnet publication blocked before network, profile, or signer access." >&2
+    exit 1
+  fi
+fi
 
 echo "Checking Aptos Devnet endpoint: $REST_URL"
 ledger_info="$(curl -fsS --max-time 15 "$REST_URL")" || {
@@ -185,13 +224,14 @@ if ! [[ "$apt_balance" =~ ^[0-9]+$ ]] || [[ "$apt_balance" == "0" ]]; then
 fi
 
 echo "Compiling and testing Aptos CLOB Swap for $publisher_address..."
+named_addresses="aptos_clob_swap=$publisher_address,aptos_meme_launch_v2=$publisher_address"
 "$APTOS_BIN" move compile \
   --package-dir "$PROJECT_DIR" \
-  --named-addresses "aptos_clob_swap=$publisher_address" \
+  --named-addresses "$named_addresses" \
   --skip-fetch-latest-git-deps
 "$APTOS_BIN" move test \
   --package-dir "$PROJECT_DIR" \
-  --named-addresses "aptos_clob_swap=$publisher_address" \
+  --named-addresses "$named_addresses" \
   --skip-fetch-latest-git-deps
 
 echo "Publishing Aptos CLOB Swap to Devnet..."
@@ -200,7 +240,7 @@ echo "Publishing Aptos CLOB Swap to Devnet..."
   publish_command=(
     "$APTOS_BIN" move publish
     --package-dir "$PROJECT_DIR"
-    --named-addresses "aptos_clob_swap=$publisher_address"
+    --named-addresses "$named_addresses"
     --profile "$PROFILE"
     --url "$REST_URL"
     --included-artifacts none
@@ -220,7 +260,9 @@ echo "Publishing Aptos CLOB Swap to Devnet..."
 
 for module in \
   swap_market_registry token_factory swap_vault swap_math \
-  swap_clearinghouse swap_router swap_events test_faucet; do
+  swap_clearinghouse swap_router swap_events test_faucet \
+  meme_market_adapter meme_config meme_curve_math meme_events \
+  meme_graduation_math meme_launchpad meme_registry meme_status; do
   curl -fsS --max-time 15 "$REST_URL/accounts/$publisher_address/module/$module" >/dev/null || {
     echo "Published module verification failed: $module" >&2
     exit 1

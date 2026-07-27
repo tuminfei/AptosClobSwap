@@ -21,7 +21,7 @@ Options:
   --deployment <path>     Existing Devnet deployment JSON
   --node-api-key <path>   Aptos node API key file
   --port <port>           Host frontend port (default: 3300)
-  --bind <address>        Host bind address (default: 127.0.0.1)
+  --bind <address>        Host bind address (default: 0.0.0.0)
   --with-bot              Start the optional Devnet Bot profile
   --bot-env <path>        Bot environment file (default: .devnet/bot.env)
   --no-build              Reuse existing Docker images

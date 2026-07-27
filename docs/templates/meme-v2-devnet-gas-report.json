@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "network": "devnet",
+  "chainId": "243",
+  "moduleAddress": "0xPENDING",
+  "transactions": [
+    { "scenario": "create_meme", "transactionHash": "0xPENDING", "gasUsed": "0", "maxGasAmount": "0", "headroomBps": "0" },
+    { "scenario": "curve_buy", "transactionHash": "0xPENDING", "gasUsed": "0", "maxGasAmount": "0", "headroomBps": "0" },
+    { "scenario": "curve_sell", "transactionHash": "0xPENDING", "gasUsed": "0", "maxGasAmount": "0", "headroomBps": "0" },
+    { "scenario": "automatic_graduation", "transactionHash": "0xPENDING", "gasUsed": "0", "maxGasAmount": "0", "headroomBps": "0" },
+    { "scenario": "permissionless_graduation", "transactionHash": "0xPENDING", "gasUsed": "0", "maxGasAmount": "0", "headroomBps": "0" },
+    { "scenario": "post_graduation_clob_ioc", "transactionHash": "0xPENDING", "gasUsed": "0", "maxGasAmount": "0", "headroomBps": "0" }
+  ]
+}

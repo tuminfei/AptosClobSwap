@@ -1,0 +1,35 @@
+{
+  "_warning": "Economic simulation baseline only. Independent review is required before production use.",
+  "policy": "economic-model-v1",
+  "templateId": "1",
+  "launch": {
+    "enabled": true,
+    "fixedSupply": "1000000000000000",
+    "decimals": "8",
+    "virtualAptReserve": "10000000000",
+    "graduationAptThreshold": "5000000000",
+    "creationFeeOctas": "0",
+    "curveFeeBps": "100",
+    "creatorFeeShareBps": "2000"
+  },
+  "graduation": {
+    "priceScale": "100000000",
+    "sizeScale": "100000000",
+    "tickSize": "10",
+    "lotSize": "100",
+    "takerFeeBps": "30",
+    "liquidityBps": "8000",
+    "orderStepBps": "100",
+    "orderCountPerSide": "4"
+  },
+  "simulation": {
+    "grossBuyStepOctas": "100000000",
+    "roundTripProbeGrossApt": "100000000",
+    "maxTrades": "10000",
+    "sensitivityGraduationThresholds": [
+      "2500000000",
+      "5000000000",
+      "10000000000"
+    ]
+  }
+}

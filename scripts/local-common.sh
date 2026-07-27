@@ -25,6 +25,7 @@ DEPLOYER_DIR="$LOCALNET_DIR/deployer"
 DEPLOYMENT_FILE="$LOCALNET_DIR/deployment.json"
 BOT_ENV_FILE="$LOCALNET_DIR/bot.env"
 BOT_STATE_FILE="$LOCALNET_DIR/bot-state.json"
+MEME_BOT_STATE_FILE="$LOCALNET_DIR/meme-bot-state.json"
 
 require_command() {
   command -v "$1" >/dev/null 2>&1 || {

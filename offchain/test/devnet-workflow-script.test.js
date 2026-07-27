@@ -7,7 +7,6 @@ import { spawn } from "node:child_process";
 import test from "node:test";
 
 const startScript = fileURLToPath(new URL("../../scripts/devnet-start.sh", import.meta.url));
-const redeployScript = fileURLToPath(new URL("../../scripts/devnet-redeploy.sh", import.meta.url));
 
 function runScript(script, args, env = process.env) {
   return new Promise((resolve, reject) => {
@@ -30,15 +29,6 @@ test("documents the existing Devnet startup workflow", async () => {
   assert.match(result.stdout, /never\s+prints or persists it/);
 });
 
-test("documents the full Devnet redeployment workflow", async () => {
-  const result = await runScript(redeployScript, ["--help"]);
-
-  assert.equal(result.status, 0);
-  assert.match(result.stdout, /compatibility gate/);
-  assert.match(result.stdout, /--no-start/);
-  assert.match(result.stdout, /--no-fund/);
-});
-
 test("start rejects a missing deployment before npm startup", async (context) => {
   const root = mkdtempSync(path.join(tmpdir(), "aptos-clob-devnet-start-"));
   context.after(() => rmSync(root, { recursive: true, force: true }));
@@ -50,7 +40,7 @@ test("start rejects a missing deployment before npm startup", async (context) =>
 
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Devnet deployment file not found/);
-  assert.match(result.stderr, /devnet-redeploy\.sh/);
+  assert.match(result.stderr, /devnet-release\.sh/);
 });
 
 test("start rejects a malformed deployment configuration", async (context) => {

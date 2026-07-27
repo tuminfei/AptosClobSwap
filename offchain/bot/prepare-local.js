@@ -13,6 +13,11 @@ function argument(name) {
   return process.argv[index + 1];
 }
 
+function optionalArgument(name, fallback) {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? fallback : process.argv[index + 1] ?? fallback;
+}
+
 function accountFromSeed(seed) {
   const hex = BigInt(seed).toString(16).padStart(64, "0");
   const privateKey = new Ed25519PrivateKey(`ed25519-priv-0x${hex}`);
@@ -79,6 +84,7 @@ async function fundLocalAccount(deployment, address) {
 const deploymentPath = argument("--deployment");
 const outputPath = argument("--output");
 const statePath = argument("--state");
+const memeStatePath = optionalArgument("--meme-state", `${statePath}.meme`);
 const deployment = JSON.parse(await readFile(deploymentPath, "utf8"));
 if (!deployment.configured || deployment.network !== "local") {
   throw new Error("Local Bot preparation requires a Localnet deployment config");
@@ -102,6 +108,7 @@ const values = {
   BOT_MODE: "live",
   BOT_NETWORK: "local",
   BOT_CONFIRM_LIVE: "LOCAL_ONLY",
+  BOT_CLOB_ENABLED: process.env.BOT_CLOB_ENABLED ?? true,
   BOT_CHAIN_ID: deployment.chainId,
   BOT_REST_URL: deployment.restUrl,
   BOT_QUOTE_API: process.env.APTOS_LOCAL_APP_URL ?? "http://127.0.0.1:3000",
@@ -140,6 +147,24 @@ const values = {
   BOT_STATE_FILE: statePath,
   BOT_MAKER_PRIVATE_KEY: maker.privateKey,
   BOT_TAKER_PRIVATE_KEY: taker.privateKey,
+  BOT_MEME_ENABLED: process.env.BOT_MEME_ENABLED ?? true,
+  BOT_MEME_TEMPLATE_ID: deployment.meme?.templateId ?? 0,
+  BOT_MEME_INTERVAL_MS: process.env.BOT_MEME_INTERVAL_MS ?? 3000,
+  BOT_MEME_MAX_CYCLES: process.env.BOT_MEME_MAX_CYCLES ?? 0,
+  BOT_MEME_MAX_LAUNCHES: process.env.BOT_MEME_MAX_LAUNCHES ?? 0,
+  BOT_MEME_BUY_PROBABILITY: process.env.BOT_MEME_BUY_PROBABILITY ?? 0.75,
+  BOT_MEME_MIN_BUY_OCTAS: process.env.BOT_MEME_MIN_BUY_OCTAS ?? 50000,
+  BOT_MEME_MAX_BUY_OCTAS: process.env.BOT_MEME_MAX_BUY_OCTAS ?? 150000,
+  BOT_MEME_MIN_SELL_BPS: process.env.BOT_MEME_MIN_SELL_BPS ?? 1000,
+  BOT_MEME_MAX_SELL_BPS: process.env.BOT_MEME_MAX_SELL_BPS ?? 3500,
+  BOT_MEME_SLIPPAGE_BPS: process.env.BOT_MEME_SLIPPAGE_BPS ?? 500,
+  BOT_MEME_DEADLINE_SECS: process.env.BOT_MEME_DEADLINE_SECS ?? 600,
+  BOT_MEME_ROTATE_ON_GRADUATION: process.env.BOT_MEME_ROTATE_ON_GRADUATION ?? true,
+  BOT_MEME_AUTO_GRADUATE: process.env.BOT_MEME_AUTO_GRADUATE ?? true,
+  BOT_MEME_NAME_PREFIX: process.env.BOT_MEME_NAME_PREFIX ?? "Test Meme",
+  BOT_MEME_SYMBOL_PREFIX: process.env.BOT_MEME_SYMBOL_PREFIX ?? "TME",
+  BOT_MEME_SEED: process.env.BOT_MEME_SEED ?? 638,
+  BOT_MEME_STATE_FILE: memeStatePath,
 };
 const contents = `${Object.entries(values).map(([key, value]) => `${key}=${shellQuote(value)}`).join("\n")}\n`;
 await writeFile(outputPath, contents, { mode: 0o600 });

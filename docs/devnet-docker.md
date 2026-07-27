@@ -25,9 +25,13 @@ The runtime contains:
 
 | Service | Responsibility | Exposure |
 | --- | --- | --- |
-| `frontend` | Nginx static frontend and same-origin `/v1` proxy | `127.0.0.1:3300` by default |
+| `frontend` | Nginx static frontend and same-origin `/v1` proxy | `0.0.0.0:3300` by default |
 | `backend` | Node.js market discovery, projection, quote, dashboard, and wallet-balance API | Compose network only |
-| `bot` | Optional test liquidity and randomized transaction worker | Compose `bot` profile only |
+| `bot` | Optional CLOB liquidity and Meme launch/test workers | Compose `bot` profile only |
+
+The backend persists the CLOB and Meme projections with independent ledger
+checkpoints in the `projection_state` SQLite volume. Container rebuilds retain
+it; see `sqlite-projections.md` for backup and network-reset recovery.
 
 ## Prerequisites
 
@@ -48,9 +52,10 @@ Create the non-secret Docker settings file:
 cp .env.devnet.example .env.devnet
 ```
 
-The default binds the frontend to `127.0.0.1:3300`. To expose it behind an
-external TLS reverse proxy, set `APP_BIND_ADDRESS=0.0.0.0`; do not expose the
-plain HTTP port directly to the public Internet.
+The default binds the frontend to `0.0.0.0:3300`, so it is reachable through
+the host's network interfaces. Restrict the host firewall and place it behind
+an external TLS reverse proxy before sharing it; set
+`APP_BIND_ADDRESS=127.0.0.1` for host-only access.
 
 Pass an Aptos provider key without storing it in Compose:
 
@@ -65,26 +70,27 @@ configured.
 
 ## One-command deployment
 
-The complete workflow checks the required 0x5/0x7 ABIs, initializes or reuses
-an isolated Devnet account, funds gas, runs Move tests, publishes and verifies
-the package, builds both images, starts Compose, and runs HTTP/on-chain
-verification:
+The complete workflow first requires independent-audit admission, then checks
+the required 0x5/0x7 ABIs, initializes or reuses an isolated Devnet account,
+funds gas, runs Move tests, publishes the combined package, initializes Meme V2
+with creation closed, builds both images, starts Compose, and runs
+HTTP/on-chain verification:
 
 ```bash
-./scripts/devnet-docker-deploy.sh
+./scripts/devnet-release.sh --start-docker
 ```
 
 Useful options:
 
 ```bash
-./scripts/devnet-docker-deploy.sh --no-fund
-./scripts/devnet-docker-deploy.sh --port 8080
-./scripts/devnet-docker-deploy.sh --bind 0.0.0.0
+./scripts/devnet-release.sh --start-docker --no-fund
+./scripts/devnet-release.sh --start-docker --port 8080
+./scripts/devnet-release.sh --start-docker --bind 0.0.0.0
 ```
 
 On success:
 
-- Frontend: `http://127.0.0.1:3300`
+- Local frontend check: `http://127.0.0.1:3300`
 - Health: `http://127.0.0.1:3300/health`
 - Public deployment metadata: `http://127.0.0.1:3300/v1/config`
 - Market discovery: `http://127.0.0.1:3300/v1/markets`
@@ -113,7 +119,7 @@ orders from the frontend.
 For CI/CD or controlled operations, keep the two stages separate:
 
 ```bash
-./scripts/devnet-redeploy.sh --no-start
+./scripts/devnet-release.sh
 ./scripts/devnet-docker-start.sh
 ```
 
@@ -138,7 +144,9 @@ Verification checks:
 2. `/v1/config` matches the mounted module address and chain ID.
 3. The current REST endpoint still reports the deployment chain ID.
 4. `swap_router` is present at the published account.
-5. Dynamic market discovery returns a valid list, including an empty list
+5. `meme_launchpad` is present, creation is closed, and Controller Adapter
+   authorization is restored.
+6. Dynamic market discovery returns a valid list, including an empty list
    before the first market is created.
 
 ## Optional Devnet Bot
@@ -160,6 +168,8 @@ BOT_CONFIRM_LIVE=DEVNET_ONLY
 BOT_CHAIN_ID=<value from .devnet/deployment.json>
 BOT_MODULE_ADDRESS=0x...
 BOT_MARKET_ID=0
+BOT_CLOB_ENABLED=true
+BOT_MEME_ENABLED=false
 BOT_MAKER_PRIVATE_KEY=0x...
 BOT_TAKER_PRIVATE_KEY=0x...
 BOT_MAX_CYCLES=0
@@ -167,6 +177,14 @@ BOT_MAX_CYCLES=0
 
 Also set the selected market's atomic price/size parameters. Both disposable
 accounts must hold gas and must deposit the correct assets into `swap_vault`.
+The CLOB and Meme workers share a per-account submission queue, so one
+container may safely run both without reusing an Aptos sequence number.
+
+Devnet release keeps Meme creation closed. Enabling the Meme worker requires a
+separate governance decision to enable the intended template and creation
+switch. Then set `BOT_MEME_ENABLED=true`, a positive
+`BOT_MEME_MAX_LAUNCHES`, bounded buy/sell values, and enough disposable-account
+APT. The Bot does not open creation or alter any governance switch.
 Get the active chain ID with
 `jq -r '.chainId' .devnet/deployment.json`; do not reuse an ID copied before a
 Devnet reset.
@@ -191,21 +209,42 @@ docker compose -f compose.devnet.yaml logs -f frontend backend
 docker compose -f compose.devnet.yaml --profile bot logs -f bot
 ```
 
-Stop the application while retaining the Bot state volume:
+Create a verified online projection backup without stopping the backend:
+
+```bash
+backup_name="projections-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
+docker compose -f compose.devnet.yaml exec backend \
+  npm run backup:projections -- \
+  --output "/app/offchain/state/backups/$backup_name"
+mkdir -p .devnet/backups
+docker compose -f compose.devnet.yaml cp \
+  "backend:/app/offchain/state/backups/$backup_name" \
+  ".devnet/backups/$backup_name"
+```
+
+The guarded restore procedure and rollback archive behavior are documented in
+`docs/sqlite-projections.md`.
+
+When the inspection report shows substantial reclaimable bytes, use the
+offline, backup-first compaction procedure in `docs/sqlite-projections.md`.
+SQLite reuses free pages automatically, so compaction is not a routine restart
+step.
+
+Stop the application while retaining the Bot and projection state volumes:
 
 ```bash
 ./scripts/devnet-docker-stop.sh
 ```
 
-Stop and remove Bot state:
+Stop and remove Bot and projection state:
 
 ```bash
 ./scripts/devnet-docker-stop.sh --volumes
 ```
 
 Rebuilding containers never republishes the contract. Republish only with
-`devnet-redeploy.sh` or `devnet-docker-deploy.sh`; a new publication updates
-the mounted deployment JSON and must be followed by an application restart.
+`devnet-release.sh`; a new publication updates the mounted deployment JSON and
+must be followed by an application restart.
 
 ## Transaction boundaries
 

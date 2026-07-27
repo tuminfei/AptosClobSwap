@@ -20,6 +20,7 @@ WORKDIR /app/offchain
 COPY --from=offchain-dependencies /workspace/offchain/node_modules ./node_modules
 COPY offchain/package.json ./
 COPY offchain/src ./src
+COPY offchain/scripts ./scripts
 COPY offchain/bot ./bot
 COPY offchain/data ./data
 COPY docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint

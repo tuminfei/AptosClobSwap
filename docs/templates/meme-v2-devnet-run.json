@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "bindings": {
+    "network": "devnet",
+    "chainId": "243",
+    "moduleAddress": "PENDING",
+    "controllerAddress": "PENDING",
+    "deploymentLedgerVersion": "PENDING",
+    "canaryPolicy": "devnet-canary-v1",
+    "templateId": "PENDING",
+    "auditedGitCommit": "PENDING",
+    "sourceBundleSha256": "PENDING",
+    "auditManifestSha256": "PENDING",
+    "auditAttestationSha256": "PENDING",
+    "findingsRegisterSha256": "PENDING",
+    "canaryConfigSha256": "PENDING",
+    "actorSetSha256": "PENDING"
+  },
+  "gitCommit": "PENDING",
+  "preparedAt": "PENDING",
+  "startedAt": "PENDING",
+  "endedAt": "PENDING",
+  "actors": [
+    "0xPENDING",
+    "0xPENDING"
+  ],
+  "observations": {
+    "preGraduationTransferRejected": {
+      "passed": false,
+      "evidence": "PENDING",
+      "reviewedBy": "PENDING"
+    },
+    "deadlineRejected": {
+      "passed": false,
+      "evidence": "PENDING",
+      "reviewedBy": "PENDING"
+    },
+    "slippageRejected": {
+      "passed": false,
+      "evidence": "PENDING",
+      "reviewedBy": "PENDING"
+    },
+    "adapterRevocationRejectedGraduation": {
+      "passed": false,
+      "evidence": "PENDING",
+      "reviewedBy": "PENDING"
+    },
+    "indexRebuildReconciled": {
+      "passed": false,
+      "evidence": "PENDING",
+      "reviewedBy": "PENDING"
+    }
+  },
+  "transactions": [
+    { "scenario": "create_meme", "transactionHash": "0xPENDING" },
+    { "scenario": "curve_buy", "transactionHash": "0xPENDING" },
+    { "scenario": "curve_sell", "transactionHash": "0xPENDING" },
+    { "scenario": "admin_buy_pause", "transactionHash": "0xPENDING" },
+    { "scenario": "admin_buy_resume", "transactionHash": "0xPENDING" },
+    { "scenario": "emergency_pause", "transactionHash": "0xPENDING" },
+    { "scenario": "emergency_resume", "transactionHash": "0xPENDING" },
+    { "scenario": "automatic_graduation", "transactionHash": "0xPENDING" },
+    { "scenario": "permissionless_graduation", "transactionHash": "0xPENDING" },
+    { "scenario": "clob_maker_order", "transactionHash": "0xPENDING" },
+    { "scenario": "clob_ioc_fill", "transactionHash": "0xPENDING" },
+    { "scenario": "cancel_order", "transactionHash": "0xPENDING" },
+    { "scenario": "vault_withdraw", "transactionHash": "0xPENDING" },
+    { "scenario": "adapter_revoke", "transactionHash": "0xPENDING" },
+    { "scenario": "adapter_reauthorize", "transactionHash": "0xPENDING" },
+    { "scenario": "creation_close", "transactionHash": "0xPENDING" }
+  ]
+}

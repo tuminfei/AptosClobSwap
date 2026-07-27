@@ -22,6 +22,12 @@ function probability(env, name, fallback) {
   return value;
 }
 
+function boolean(env, name, fallback) {
+  const raw = env[name] ?? String(fallback);
+  if (raw !== "true" && raw !== "false") throw new Error(`${name} must be true or false`);
+  return raw === "true";
+}
+
 export function loadBotConfig(env = process.env) {
   const mode = env.BOT_MODE ?? "dry-run";
   if (mode !== "dry-run" && mode !== "live") throw new Error("BOT_MODE must be dry-run or live");
@@ -57,7 +63,8 @@ export function loadBotConfig(env = process.env) {
     maxCycles: integer(env, "BOT_MAX_CYCLES", 1),
     tradeProbability: probability(env, "BOT_TRADE_PROBABILITY", 0.35),
     seed: integer(env, "BOT_SEED", 637, 1),
-    cleanupOnExit: (env.BOT_CLEANUP_ON_EXIT ?? "true") === "true",
+    clobEnabled: boolean(env, "BOT_CLOB_ENABLED", true),
+    cleanupOnExit: boolean(env, "BOT_CLEANUP_ON_EXIT", true),
     stateFile: env.BOT_STATE_FILE ?? ".bot-state.json",
     makerPrivateKey: env.BOT_MAKER_PRIVATE_KEY ?? null,
     takerPrivateKey: env.BOT_TAKER_PRIVATE_KEY ?? null,
@@ -74,6 +81,28 @@ export function loadBotConfig(env = process.env) {
   config.minSpreadBps = bigint(env, "BOT_MIN_SPREAD_BPS", config.spreadBps / 2n || 1n, 1n);
   config.maxSpreadBps = bigint(env, "BOT_MAX_SPREAD_BPS", config.spreadBps * 2n, 1n);
   config.levelJitterTicks = integer(env, "BOT_LEVEL_JITTER_TICKS", 2);
+  config.meme = {
+    enabled: boolean(env, "BOT_MEME_ENABLED", false),
+    templateId: bigint(env, "BOT_MEME_TEMPLATE_ID", 0),
+    intervalMs: integer(env, "BOT_MEME_INTERVAL_MS", 3_000, 1_000),
+    maxCycles: integer(env, "BOT_MEME_MAX_CYCLES", config.maxCycles),
+    maxLaunches: integer(env, "BOT_MEME_MAX_LAUNCHES", 0),
+    buyProbability: probability(env, "BOT_MEME_BUY_PROBABILITY", 0.75),
+    minBuyOctas: bigint(env, "BOT_MEME_MIN_BUY_OCTAS", 50_000, 1n),
+    maxBuyOctas: bigint(env, "BOT_MEME_MAX_BUY_OCTAS", 150_000, 1n),
+    minSellBps: integer(env, "BOT_MEME_MIN_SELL_BPS", 1_000, 1),
+    maxSellBps: integer(env, "BOT_MEME_MAX_SELL_BPS", 3_500, 1),
+    slippageBps: integer(env, "BOT_MEME_SLIPPAGE_BPS", 500),
+    deadlineSecs: integer(env, "BOT_MEME_DEADLINE_SECS", 600, 30),
+    rotateOnGraduation: boolean(env, "BOT_MEME_ROTATE_ON_GRADUATION", true),
+    autoGraduate: boolean(env, "BOT_MEME_AUTO_GRADUATE", true),
+    stateFile: env.BOT_MEME_STATE_FILE ?? ".meme-bot-state.json",
+    namePrefix: (env.BOT_MEME_NAME_PREFIX ?? "Test Meme").trim(),
+    symbolPrefix: (env.BOT_MEME_SYMBOL_PREFIX ?? "TME").trim().toUpperCase(),
+    iconUri: env.BOT_MEME_ICON_URI ?? "",
+    projectUri: env.BOT_MEME_PROJECT_URI ?? "",
+    seed: integer(env, "BOT_MEME_SEED", config.seed + 1, 1),
+  };
   if (config.orderSize % config.lotSize !== 0n || config.tradeSize % config.lotSize !== 0n) {
     throw new Error("BOT_ORDER_SIZE and BOT_TRADE_SIZE must be lot-aligned");
   }
@@ -93,6 +122,28 @@ export function loadBotConfig(env = process.env) {
   }
   if (config.priceMeanReversionBps > 10_000n || config.maxCycleMoveBps > 10_000n) {
     throw new Error("BOT price movement controls must be at most 10000 bps");
+  }
+  if (!config.clobEnabled && !config.meme.enabled) {
+    throw new Error("At least one of BOT_CLOB_ENABLED or BOT_MEME_ENABLED must be true");
+  }
+  if (config.meme.minBuyOctas > config.meme.maxBuyOctas) {
+    throw new Error("BOT_MEME_MIN_BUY_OCTAS must not exceed BOT_MEME_MAX_BUY_OCTAS");
+  }
+  if (
+    config.meme.minSellBps > config.meme.maxSellBps
+    || config.meme.maxSellBps > 10_000
+  ) {
+    throw new Error("Meme Bot sell BPS range is invalid");
+  }
+  if (config.meme.slippageBps >= 10_000) {
+    throw new Error("BOT_MEME_SLIPPAGE_BPS must be below 10000");
+  }
+  if (!config.meme.namePrefix) throw new Error("BOT_MEME_NAME_PREFIX must not be empty");
+  if (!/^[A-Z0-9]{1,8}$/.test(config.meme.symbolPrefix)) {
+    throw new Error("BOT_MEME_SYMBOL_PREFIX must contain 1-8 uppercase letters or digits");
+  }
+  if (config.meme.enabled && mode !== "live") {
+    throw new Error("BOT_MEME_ENABLED=true requires BOT_MODE=live");
   }
   if (mode === "live") {
     const confirmation = network === "local" ? "LOCAL_ONLY" : "DEVNET_ONLY";

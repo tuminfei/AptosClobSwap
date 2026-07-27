@@ -1,70 +1,22 @@
-import {
-  Account,
-  Aptos,
-  AptosConfig,
-  Ed25519PrivateKey,
-  Network,
-} from "@aptos-labs/ts-sdk";
-import { fetchDependencyReport } from "../src/network-deps.js";
+import { BotChain } from "./chain.js";
+import { booleanValue, optionValue } from "./move-values.js";
 
-function accountFromKey(value) {
-  return Account.fromPrivateKey({ privateKey: new Ed25519PrivateKey(value) });
-}
-
-export function optionValue(result) {
-  const value = Array.isArray(result) ? result[0] : result;
-  if (value == null) return null;
-  if (typeof value === "object" && Array.isArray(value.vec)) {
-    return value.vec.length === 0 ? null : String(value.vec[0]);
-  }
-  return String(value);
-}
-
-export function booleanValue(result) {
-  const value = Array.isArray(result) ? result[0] : result;
-  return value === true || value === "true";
-}
+export { booleanValue, optionValue };
 
 export class BotExecutor {
-  constructor(config, log) {
+  constructor(config, log, chain = new BotChain(config, log)) {
     this.config = config;
     this.log = log;
-    this.aptos = new Aptos(new AptosConfig({
-      network: config.network === "local" ? Network.CUSTOM : Network.DEVNET,
-      fullnode: config.restUrl,
-      clientConfig: { http2: false },
-    }));
-    this.maker = config.mode === "live" ? accountFromKey(config.makerPrivateKey) : null;
-    this.taker = config.mode === "live" ? accountFromKey(config.takerPrivateKey) : null;
+    this.chain = chain;
+    this.maker = chain.maker;
+    this.taker = chain.taker;
   }
 
   async preflight() {
-    if (this.config.mode === "dry-run") {
-      this.log("preflight", { mode: "dry-run", quoteApi: this.config.quoteApi });
-      return;
-    }
-    const report = await fetchDependencyReport(this.config.restUrl, (url, init) => fetch(url, {
-      ...init,
-      signal: AbortSignal.timeout(15_000),
-    }));
-    if (Number(report.chainId) !== this.config.chainId || !report.compatible) {
-      throw new Error(`Live bot requires compatible ${this.config.network} chain ID ${this.config.chainId}`);
-    }
-    const response = await fetch(`${this.config.restUrl}/accounts/${this.config.moduleAddress}/modules`, {
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) throw new Error(`BOT_MODULE_ADDRESS is not published on ${this.config.network}`);
-    const modules = await response.json();
-    if (!modules.some((module) => module.abi?.name === "swap_router")) {
-      throw new Error("BOT_MODULE_ADDRESS does not publish swap_router");
-    }
-    this.log("preflight", {
-      mode: "live",
-      network: this.config.network,
-      chainId: report.chainId,
-      maker: this.maker.accountAddress.toString(),
-      taker: this.taker.accountAddress.toString(),
-    });
+    await this.chain.preflight(
+      ["swap_router", "swap_market_registry", "swap_vault"],
+      "clob",
+    );
   }
 
   async getBestPrices() {
@@ -80,13 +32,11 @@ export class BotExecutor {
       };
     }
     const view = async (functionName) => {
-      const [result] = await this.aptos.viewJson({
-        payload: {
-          function: `${this.config.moduleAddress}::swap_router::${functionName}`,
-          typeArguments: [],
-          functionArguments: [this.config.marketId.toString()],
-        },
-      });
+      const [result] = await this.chain.view(
+        "swap_router",
+        functionName,
+        [this.config.marketId.toString()],
+      );
       return optionValue(result);
     };
     const [bestBid, bestAsk] = await Promise.all([view("best_bid_price"), view("best_ask_price")]);
@@ -101,61 +51,16 @@ export class BotExecutor {
       if (!response.ok) throw new Error(`Quote API status failed with ${response.status}`);
       return Boolean((await response.json()).enabled);
     }
-    const result = await this.aptos.viewJson({
-      payload: {
-        function: `${this.config.moduleAddress}::swap_market_registry::market_enabled`,
-        typeArguments: [],
-        functionArguments: [this.config.marketId.toString()],
-      },
-    });
+    const result = await this.chain.view(
+      "swap_market_registry",
+      "market_enabled",
+      [this.config.marketId.toString()],
+    );
     return booleanValue(result);
   }
 
-  async submit(account, functionName, args) {
-    const payload = {
-      function: `${this.config.moduleAddress}::swap_router::${functionName}`,
-      typeArguments: [],
-      functionArguments: args,
-    };
-    if (this.config.mode === "dry-run") {
-      this.log("dry_run_transaction", { function: functionName, args });
-      return { hash: `dry-run-${functionName}` };
-    }
-
-    const transaction = await this.aptos.transaction.build.simple({
-      sender: account.accountAddress,
-      data: payload,
-      options: { maxGasAmount: this.config.maxGasAmount },
-    });
-    const simulationPromise = this.aptos.transaction.simulate.simple({
-      signerPublicKey: account.publicKey,
-      transaction,
-    });
-    let timeout;
-    let simulation;
-    try {
-      [simulation] = await Promise.race([
-        simulationPromise,
-        new Promise((_, reject) => {
-          timeout = setTimeout(() => {
-            const error = new Error(`Simulation timed out after ${this.config.simulationTimeoutMs} ms`);
-            error.code = "BOT_SIMULATION_TIMEOUT";
-            reject(error);
-          }, this.config.simulationTimeoutMs);
-        }),
-      ]);
-    } catch (error) {
-      if (error.code !== "BOT_SIMULATION_TIMEOUT" || this.config.network !== "local") throw error;
-      this.log("local_simulation_timeout", { function: functionName });
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (simulation && !simulation.success) throw new Error(`Simulation failed: ${simulation.vm_status}`);
-    const pending = await this.aptos.signAndSubmitTransaction({ signer: account, transaction });
-    const executed = await this.aptos.waitForTransaction({ transactionHash: pending.hash });
-    if (!executed.success) throw new Error(`Transaction failed: ${executed.vm_status}`);
-    this.log("transaction_committed", { function: functionName, hash: executed.hash });
-    return executed;
+  submit(account, functionName, args) {
+    return this.chain.submit(account, "swap_router", functionName, args);
   }
 
   cancel(clientOrderId) {

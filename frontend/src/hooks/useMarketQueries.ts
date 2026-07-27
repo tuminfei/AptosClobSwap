@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { DashboardWindow } from "../types";
+import type { DashboardWindow, MemeStatus } from "../types";
 
 const live = { refetchInterval: 5_000, refetchIntervalInBackground: false, retry: 1 } as const;
 
@@ -69,5 +69,61 @@ export function useQuote(apiBase: string, marketId: string, params: URLSearchPar
     placeholderData: keepPreviousData,
     staleTime: 1_500,
     retry: false,
+  });
+}
+
+export function useMemeLaunches(apiBase: string, status: MemeStatus | null) {
+  return useQuery({
+    queryKey: ["memes", apiBase, status],
+    queryFn: () => api.memes(apiBase, status),
+    refetchInterval: 10_000,
+    retry: 1,
+  });
+}
+
+export function useMemeLaunch(apiBase: string, launchId: string) {
+  return useQuery({
+    queryKey: ["meme", apiBase, launchId],
+    queryFn: () => api.meme(apiBase, launchId),
+    enabled: Boolean(launchId),
+    refetchInterval: 5_000,
+    retry: 1,
+  });
+}
+
+export function useMemeTemplate(apiBase: string, templateId: string) {
+  const validId = /^(0|[1-9][0-9]*)$/.test(templateId);
+  return useQuery({
+    queryKey: ["meme-template", apiBase, templateId],
+    queryFn: () => api.memeTemplate(apiBase, templateId),
+    enabled: validId,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useMemeQuote(
+  apiBase: string,
+  launchId: string,
+  side: "buy" | "sell",
+  amountIn: string | null,
+) {
+  return useQuery({
+    queryKey: ["meme-quote", apiBase, launchId, side, amountIn],
+    queryFn: () => api.memeQuote(apiBase, launchId, side, amountIn!),
+    enabled: Boolean(launchId && amountIn && amountIn !== "0"),
+    placeholderData: keepPreviousData,
+    staleTime: 1_500,
+    retry: false,
+  });
+}
+
+export function useMemeTrades(apiBase: string, launchId: string) {
+  return useQuery({
+    queryKey: ["meme-trades", apiBase, launchId],
+    queryFn: () => api.memeTrades(apiBase, launchId),
+    enabled: Boolean(launchId),
+    refetchInterval: 5_000,
+    retry: 1,
   });
 }

@@ -20,6 +20,31 @@ copy_runtime_file() {
   printf '%s\n' "$target_path"
 }
 
+prepare_projection_database() {
+  database_path="${PROJECTION_SQLITE_PATH:-${MEME_SQLITE_PATH:-}}"
+  if [ -z "$database_path" ]; then
+    return
+  fi
+  database_dir="$(dirname "$database_path")"
+  legacy_path="$database_dir/meme-projection.sqlite"
+  mkdir -p "$database_dir"
+  if [ "$database_path" != "$legacy_path" ] \
+    && [ ! -e "$database_path" ] \
+    && [ -e "$legacy_path" ]; then
+    for suffix in "" "-wal" "-shm"; do
+      if [ -e "$legacy_path$suffix" ]; then
+        mv "$legacy_path$suffix" "$database_path$suffix"
+      fi
+    done
+  fi
+  chown node:node "$database_dir"
+  for suffix in "" "-wal" "-shm"; do
+    if [ -e "$database_path$suffix" ]; then
+      chown node:node "$database_path$suffix"
+    fi
+  done
+}
+
 if [ "$(id -u)" = "0" ]; then
   mkdir -p "$RUNTIME_DIR"
   chown node:node "$RUNTIME_DIR"
@@ -40,6 +65,7 @@ if [ "$(id -u)" = "0" ]; then
     export BOT_ENV_FILE
   fi
 
+  prepare_projection_database
   exec su node -s /bin/sh -c 'exec "$@"' _ "$@"
 fi
 

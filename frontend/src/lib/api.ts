@@ -5,6 +5,12 @@ import type {
   DeploymentConfig,
   DepthResponse,
   Market,
+  MemeCurveQuote,
+  MemeLaunch,
+  MemeLaunchListResponse,
+  MemeStatus,
+  MemeTemplate,
+  MemeTradesResponse,
   OrdersResponse,
   QuoteResponse,
   TradesResponse,
@@ -48,4 +54,18 @@ export const api = {
   vaultBalance: (base: string, owner: string, asset: string) => fetchJson<VaultBalanceResponse>(`${base}/v1/vault/balance?owner=${encodeURIComponent(owner)}&asset=${encodeURIComponent(asset)}`),
   walletBalances: (base: string, owner: string) => fetchJson<WalletPortfolioResponse>(`${base}/v1/wallet/balances?owner=${encodeURIComponent(owner)}`),
   quote: (base: string, marketId: string, params: URLSearchParams, exactOut = false) => fetchJson<QuoteResponse>(`${base}/v1/markets/${marketId}/quote${exactOut ? "/exact-out" : ""}?${params}`),
+  memes: (base: string, status: MemeStatus | null = null) => {
+    const params = new URLSearchParams({ limit: "100" });
+    if (status) params.set("status", status);
+    return fetchJson<MemeLaunchListResponse>(`${base}/v1/memes?${params}`);
+  },
+  memeTemplate: (base: string, templateId: string) =>
+    fetchJson<MemeTemplate>(`${base}/v1/memes/templates/${templateId}`),
+  meme: (base: string, launchId: string) => fetchJson<MemeLaunch>(`${base}/v1/memes/${launchId}`),
+  memeQuote: (base: string, launchId: string, side: "buy" | "sell", amountIn: string) => {
+    const params = new URLSearchParams({ side, amount_in: amountIn });
+    return fetchJson<MemeCurveQuote>(`${base}/v1/memes/${launchId}/quote?${params}`);
+  },
+  memeTrades: (base: string, launchId: string) =>
+    fetchJson<MemeTradesResponse>(`${base}/v1/memes/${launchId}/trades?limit=100`),
 };

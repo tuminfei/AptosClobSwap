@@ -1,0 +1,24 @@
+{
+  "_warning": "Restricted Devnet canary parameters only. Not approved for mainnet or production economics.",
+  "policy": "devnet-canary-v1",
+  "templateId": "9001",
+  "launch": {
+    "enabled": true,
+    "fixedSupply": "100000000000",
+    "decimals": "8",
+    "virtualAptReserve": "10000000",
+    "graduationAptThreshold": "5000000",
+    "curveFeeBps": "100",
+    "creatorFeeShareBps": "2000"
+  },
+  "graduation": {
+    "priceScale": "100000000",
+    "sizeScale": "100000000",
+    "tickSize": "10",
+    "lotSize": "100",
+    "takerFeeBps": "30",
+    "liquidityBps": "7000",
+    "orderStepBps": "100",
+    "orderCountPerSide": "2"
+  }
+}

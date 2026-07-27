@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { REQUIRED_MODULES } from "../src/network-deps.js";
+import { readFile } from "node:fs/promises";
 
 const script = fileURLToPath(new URL("../../scripts/devnet-deploy.sh", import.meta.url));
 
@@ -72,4 +73,18 @@ test("rejects a non-Devnet chain before dependency or profile work", async (cont
   assert.equal(result.status, 1);
   assert.match(result.stderr, /expected chain ID 241, received 2/);
   assert.doesNotMatch(result.stdout, /dependency check/);
+});
+
+test("enforces offline audit admission before Devnet network or signer access", async () => {
+  const source = await readFile(script, "utf8");
+  const admission = source.indexOf("check-meme-v2-canary-admission.js");
+  const network = source.indexOf('ledger_info="$(curl');
+  const profile = source.indexOf("profile_exists=0");
+  const publish = source.indexOf("move publish");
+
+  assert.ok(admission >= 0);
+  assert.ok(admission < network);
+  assert.ok(admission < profile);
+  assert.ok(admission < publish);
+  assert.match(source, /Devnet publication blocked before network, profile, or signer access/);
 });

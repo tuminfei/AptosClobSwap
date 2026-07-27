@@ -38,6 +38,7 @@ if [[ -z "$deployer_address" ]]; then
   exit 1
 fi
 deployer_address="0x${deployer_address#0x}"
+named_addresses="aptos_clob_swap=$deployer_address,aptos_meme_launch_v2=$deployer_address"
 
 echo "Funding local deployer $deployer_address..."
 "$APTOS_BIN" account fund-with-faucet \
@@ -49,11 +50,11 @@ echo "Funding local deployer $deployer_address..."
 echo "Compiling and testing Aptos CLOB Swap..."
 "$APTOS_BIN" move compile \
   --package-dir "$PROJECT_DIR" \
-  --named-addresses "aptos_clob_swap=$deployer_address" \
+  --named-addresses "$named_addresses" \
   --skip-fetch-latest-git-deps
 "$APTOS_BIN" move test \
   --package-dir "$PROJECT_DIR" \
-  --named-addresses "aptos_clob_swap=$deployer_address" \
+  --named-addresses "$named_addresses" \
   --skip-fetch-latest-git-deps
 
 echo "Publishing Aptos CLOB Swap to Localnet..."
@@ -61,7 +62,7 @@ echo "Publishing Aptos CLOB Swap to Localnet..."
   cd "$DEPLOYER_DIR"
   "$APTOS_BIN" move publish \
     --package-dir "$PROJECT_DIR" \
-    --named-addresses "aptos_clob_swap=$deployer_address" \
+    --named-addresses "$named_addresses" \
     --profile "$DEPLOYER_PROFILE" \
     --included-artifacts none \
     --skip-fetch-latest-git-deps \
@@ -106,6 +107,15 @@ if [[ "$market_count" == "0" ]]; then
   done
 fi
 
+echo "Initializing Meme Launch V2 for Localnet..."
+"$SCRIPT_DIR/meme-v2-deploy.sh" \
+  --network local \
+  --config "$PROJECT_DIR/config/meme-v2.local.json" \
+  --deployment "$LOCALNET_DIR/meme-v2-deployment.json" \
+  --enable-creation \
+  --skip-tests \
+  --skip-publish
+
 asset_addresses="$(view_call "$deployer_address::test_faucet::asset_addresses")"
 base_asset="$(jq -r '.[0]' <<<"$asset_addresses")"
 quote_asset="$(jq -r '.[1]' <<<"$asset_addresses")"
@@ -116,6 +126,8 @@ curl -fsS "$REST_URL/accounts/$deployer_address/module/test_faucet" >/dev/null
 ledger_info="$(curl -fsS "$REST_URL")"
 chain_id="$(jq -r '.chain_id' <<<"$ledger_info")"
 ledger_version="$(jq -r '.ledger_version' <<<"$ledger_info")"
+controller_address="$(jq -r '.controllerAddress' "$LOCALNET_DIR/meme-v2-deployment.json")"
+template_id="$(jq -r '.templateId' "$LOCALNET_DIR/meme-v2-deployment.json")"
 jq -n \
   --arg moduleAddress "$deployer_address" \
   --arg restUrl "$REST_URL" \
@@ -125,6 +137,8 @@ jq -n \
   --arg quoteAsset "$quote_asset" \
   --arg marketEngine "$market_engine" \
   --arg ledgerVersion "$ledger_version" \
+  --arg controllerAddress "$controller_address" \
+  --arg templateId "$template_id" \
   --argjson chainId "$chain_id" \
   '{
     configured: true,
@@ -135,7 +149,12 @@ jq -n \
     chainId: $chainId,
     ledgerVersion: $ledgerVersion,
     profile: $profile,
-    aptFaucetAmount: "100000000",
+    aptFaucetAmount: "1000000000",
+    meme: {
+      controllerAddress: $controllerAddress,
+      templateId: $templateId,
+      creationEnabled: true
+    },
     assets: {
       base: {address: $baseAsset, symbol: "tBASE", decimals: 0},
       quote: {address: $quoteAsset, symbol: "tQUOTE", decimals: 0}

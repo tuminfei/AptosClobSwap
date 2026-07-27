@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BotChain } from "../bot/chain.js";
 import { booleanValue, BotExecutor, optionValue } from "../bot/executor.js";
 
 test("decodes Move option values returned by router views", () => {
@@ -15,18 +16,50 @@ test("decodes Move boolean view values", () => {
   assert.equal(booleanValue(["false"]), false);
 });
 
+test("builds framework and package Move view payloads through one chain API", async () => {
+  const chain = Object.create(BotChain.prototype);
+  chain.config = { moduleAddress: "0xcafe" };
+  const payloads = [];
+  chain.aptos = {
+    viewJson: async ({ payload }) => {
+      payloads.push(payload);
+      return ["7"];
+    },
+  };
+
+  await chain.view("meme_registry", "launch_count");
+  await chain.viewAt(
+    "0x1::primary_fungible_store::balance",
+    ["0x2", "0x3"],
+    ["0x1::fungible_asset::Metadata"],
+  );
+
+  assert.deepEqual(payloads, [
+    {
+      function: "0xcafe::meme_registry::launch_count",
+      typeArguments: [],
+      functionArguments: [],
+    },
+    {
+      function: "0x1::primary_fungible_store::balance",
+      typeArguments: ["0x1::fungible_asset::Metadata"],
+      functionArguments: ["0x2", "0x3"],
+    },
+  ]);
+});
+
 test("builds live transactions with the configured batch gas ceiling", async () => {
-  const executor = Object.create(BotExecutor.prototype);
+  const chain = Object.create(BotChain.prototype);
   let buildInput;
-  executor.config = {
+  chain.config = {
     mode: "live",
     network: "local",
     moduleAddress: "0xcafe",
     maxGasAmount: 200_000,
     simulationTimeoutMs: 2_000,
   };
-  executor.log = () => {};
-  executor.aptos = {
+  chain.log = () => {};
+  chain.aptos = {
     transaction: {
       build: {
         simple: async (input) => {
@@ -40,8 +73,9 @@ test("builds live transactions with the configured batch gas ceiling", async () 
     waitForTransaction: async () => ({ success: true, hash: "0x1" }),
   };
 
-  await executor.submit(
+  await chain.submitNow(
     { accountAddress: "0x1", publicKey: "public-key" },
+    "swap_router",
     "place_limit_orders_batch",
     ["0"],
   );
@@ -50,17 +84,17 @@ test("builds live transactions with the configured batch gas ceiling", async () 
 });
 
 test("submits on a Localnet-only simulation timeout", async () => {
-  const executor = Object.create(BotExecutor.prototype);
+  const chain = Object.create(BotChain.prototype);
   const events = [];
-  executor.config = {
+  chain.config = {
     mode: "live",
     network: "local",
     moduleAddress: "0xcafe",
     maxGasAmount: 200_000,
     simulationTimeoutMs: 1,
   };
-  executor.log = (event) => events.push(event);
-  executor.aptos = {
+  chain.log = (event) => events.push(event);
+  chain.aptos = {
     transaction: {
       build: { simple: async () => ({ raw: "transaction" }) },
       simulate: { simple: async () => new Promise(() => {}) },
@@ -69,8 +103,9 @@ test("submits on a Localnet-only simulation timeout", async () => {
     waitForTransaction: async () => ({ success: true, hash: "0x1" }),
   };
 
-  await executor.submit(
+  await chain.submitNow(
     { accountAddress: "0x1", publicKey: "public-key" },
+    "swap_router",
     "place_limit_orders_batch",
     ["0"],
   );
@@ -79,16 +114,16 @@ test("submits on a Localnet-only simulation timeout", async () => {
 });
 
 test("rejects a simulation timeout outside Localnet", async () => {
-  const executor = Object.create(BotExecutor.prototype);
-  executor.config = {
+  const chain = Object.create(BotChain.prototype);
+  chain.config = {
     mode: "live",
     network: "devnet",
     moduleAddress: "0xcafe",
     maxGasAmount: 200_000,
     simulationTimeoutMs: 1,
   };
-  executor.log = () => {};
-  executor.aptos = {
+  chain.log = () => {};
+  chain.aptos = {
     transaction: {
       build: { simple: async () => ({ raw: "transaction" }) },
       simulate: { simple: async () => new Promise(() => {}) },
@@ -96,13 +131,42 @@ test("rejects a simulation timeout outside Localnet", async () => {
   };
 
   await assert.rejects(
-    executor.submit(
+    chain.submitNow(
       { accountAddress: "0x1", publicKey: "public-key" },
+      "swap_router",
       "place_limit_orders_batch",
       ["0"],
     ),
     /Simulation timed out/,
   );
+});
+
+test("serializes submissions that share one Aptos account", async () => {
+  const chain = Object.create(BotChain.prototype);
+  chain.config = { mode: "live" };
+  chain.accountQueues = new Map();
+  let active = 0;
+  let maximumActive = 0;
+  const order = [];
+  chain.submitNow = async (_account, _module, functionName) => {
+    active += 1;
+    maximumActive = Math.max(maximumActive, active);
+    order.push(`start:${functionName}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    order.push(`end:${functionName}`);
+    active -= 1;
+    return functionName;
+  };
+  const account = { accountAddress: { toString: () => "0x1" } };
+
+  const results = await Promise.all([
+    chain.submit(account, "swap_router", "first", []),
+    chain.submit(account, "meme_launchpad", "second", []),
+  ]);
+
+  assert.deepEqual(results, ["first", "second"]);
+  assert.equal(maximumActive, 1);
+  assert.deepEqual(order, ["start:first", "end:first", "start:second", "end:second"]);
 });
 
 test("builds one transaction payload for a batch of orders", async () => {

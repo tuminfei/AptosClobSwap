@@ -17,7 +17,7 @@ Usage:
 
 Options:
   --env-file <path>  Docker settings file (default: .env.devnet)
-  --volumes          Also remove Bot state volumes
+  --volumes          Also remove Bot and CLOB/Meme projection state volumes
   -h, --help         Show this help
 EOF
 }

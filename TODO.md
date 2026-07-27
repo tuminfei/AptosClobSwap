@@ -125,6 +125,16 @@ Evidence and remaining production follow-ups are recorded in `docs/security-revi
 - [x] Add order-size, level-count, spread, match, trade-size, and anchor-price guards.
 - [x] Persist active live order IDs without persisting private keys.
 - [x] Keep dry-run as the bounded default and document live operation.
+- [x] Extract shared shutdown, scheduling, random, Move decoding, state, and
+  Aptos transaction modules.
+- [x] Serialize CLOB and Meme submissions that share one signer account.
+- [x] Add a Meme worker that creates test launches and randomly buys/sells on
+  the bonding curve.
+- [x] Detect threshold pause, graduate permissionlessly, and rotate to a new
+  Meme after CLOB activation.
+- [x] Persist Meme launch/inventory/market state independently from CLOB orders.
+- [x] Reconcile persisted Meme inventory with the trader's on-chain fungible
+  asset balance after restarts and before trade decisions.
 
 ## Milestone 9: Local Development Environment
 

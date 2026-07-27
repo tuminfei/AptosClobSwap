@@ -1,7 +1,7 @@
 module aptos_clob_swap::swap_vault {
     use std::signer;
     use aptos_framework::event;
-    use aptos_framework::fungible_asset::Metadata;
+    use aptos_framework::fungible_asset::{Self, FungibleAsset, Metadata};
     use aptos_framework::object::{Self, ExtendRef, Object};
     use aptos_framework::primary_fungible_store;
     use aptos_std::table::{Self, Table};
@@ -75,6 +75,28 @@ module aptos_clob_swap::swap_vault {
         balance.available = balance.available + amount;
         event::emit(Deposited {
             owner: owner_address,
+            asset: object::object_address(&asset),
+            amount,
+        });
+    }
+
+    /// Credits already-withdrawn funds to an owner without performing another
+    /// source-store withdraw. Restricted to this package so authenticated
+    /// integration adapters can avoid dispatch-hook reentrancy.
+    public(package) fun deposit_funds(
+        owner: address,
+        funds: FungibleAsset,
+    ) acquires VaultState {
+        let amount = fungible_asset::amount(&funds);
+        assert!(amount > 0, EZERO_AMOUNT);
+        let asset = fungible_asset::asset_metadata(&funds);
+        primary_fungible_store::deposit(vault_address(), funds);
+
+        let state = borrow_global_mut<VaultState>(@aptos_clob_swap);
+        let balance = balance_mut(state, owner, asset);
+        balance.available = balance.available + amount;
+        event::emit(Deposited {
+            owner,
             asset: object::object_address(&asset),
             amount,
         });

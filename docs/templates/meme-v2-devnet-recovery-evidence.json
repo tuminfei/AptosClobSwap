@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "network": "devnet",
+  "chainId": "243",
+  "gitCommit": "PENDING",
+  "moduleAddress": "0xPENDING",
+  "controllerAddress": "0xPENDING",
+  "sourceBundleSha256": "PENDING",
+  "canaryConfigSha256": "PENDING",
+  "creationEnabledAtEnd": false,
+  "checks": {
+    "globalCreationSwitchClosed": false,
+    "adapterRevocation": false,
+    "launchEmergencyPause": false,
+    "marketPause": false,
+    "cancellationAvailableDuringContainment": false,
+    "vaultWithdrawalAvailableDuringContainment": false,
+    "unauthorizedGraduationRollback": false,
+    "permissionlessGraduationAfterRecovery": false,
+    "projectionRebuild": false,
+    "ledgerLagWithinLimit": false,
+    "creationClosedAtEnd": false
+  },
+  "transactions": [
+    { "scenario": "creation_close", "transactionHash": "0xPENDING" },
+    { "scenario": "adapter_revoke", "transactionHash": "0xPENDING" },
+    { "scenario": "launch_pause", "transactionHash": "0xPENDING" },
+    { "scenario": "market_pause", "transactionHash": "0xPENDING" },
+    { "scenario": "adapter_reauthorize", "transactionHash": "0xPENDING" },
+    { "scenario": "launch_resume", "transactionHash": "0xPENDING" },
+    { "scenario": "market_resume", "transactionHash": "0xPENDING" }
+  ],
+  "operator": "PENDING",
+  "reviewer": "PENDING",
+  "reviewedAt": "PENDING",
+  "violations": [],
+  "passed": false
+}

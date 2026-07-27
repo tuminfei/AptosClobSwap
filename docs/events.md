@@ -4,6 +4,37 @@ All protocol-level events are module events defined in `swap_events.move`. Their
 
 Framework order-book events from `0x7::aptos_experimental` remain available for price-time and fill-level reconstruction. The events below provide the stable product-facing contract.
 
+The Meme V2 integration adapter additionally defines the following
+administrative and integration events in `meme_market_adapter.move`. They do
+not represent a user trade or settlement.
+
+## IntegratorAuthorizationChanged
+
+Emitted whenever the CLOB administrator authorizes or revokes an external
+launch-package controller signer.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `integrator` | `address` | Controller signer address being changed. |
+| `enabled` | `bool` | `true` when new integrated market creation is allowed. |
+| `admin` | `address` | CLOB administrator that submitted the change. |
+
+Revocation blocks new integrated market creation but does not pause existing
+markets or block cancellation and withdrawal.
+
+## IntegratedMarketCreated
+
+Emitted after an authorized integrator atomically creates both the registry
+market and its Market Engine.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `integrator` | `address` | Authorized controller signer. |
+| `market_creator` | `address` | Signer used to own the deterministic framework market object. |
+| `market_id` | `u64` | Newly created CLOB market identifier. |
+| `base_asset` | `address` | Meme/base FA Metadata Object address. |
+| `quote_asset` | `address` | APT FA Metadata Object address. |
+
 ## MarketEngineCreated
 
 Emitted once when the router creates the order-book engine for a registry market.

@@ -1,0 +1,23 @@
+{
+  "_warning": "Localnet testing parameters only. Never use this file for Devnet or production.",
+  "templateId": "0",
+  "launch": {
+    "enabled": true,
+    "fixedSupply": "1000000",
+    "decimals": "8",
+    "virtualAptReserve": "50000",
+    "graduationAptThreshold": "500000",
+    "curveFeeBps": "100",
+    "creatorFeeShareBps": "2000"
+  },
+  "graduation": {
+    "priceScale": "100000000",
+    "sizeScale": "100000000",
+    "tickSize": "10",
+    "lotSize": "100",
+    "takerFeeBps": "30",
+    "liquidityBps": "8000",
+    "orderStepBps": "100",
+    "orderCountPerSide": "4"
+  }
+}

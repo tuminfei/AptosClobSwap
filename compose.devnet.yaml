@@ -11,16 +11,27 @@ services:
       DEPLOYMENT_CONFIG: /run/config/deployment.json
       NODE_API_KEY_FILE: /run/secrets/node_api_key
       CHAIN_PROJECTION_HISTORY_LIMIT: ${CHAIN_PROJECTION_HISTORY_LIMIT:-1000}
+      PROJECTION_SQLITE_PATH: /app/offchain/state/projections.sqlite
+    init: true
     volumes:
       - type: bind
         source: ${DEVNET_DEPLOYMENT_FILE:-./.devnet/deployment.json}
         target: /run/config/deployment.json
         read_only: true
+      - projection_state:/app/offchain/state
     secrets:
       - node_api_key
     expose:
       - "3000"
     restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - app
 
@@ -33,9 +44,18 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    init: true
     ports:
-      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3300}:80"
+      - "${APP_BIND_ADDRESS:-0.0.0.0}:${APP_PORT:-3300}:80"
     restart: unless-stopped
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - app
 
@@ -54,7 +74,9 @@ services:
     environment:
       BOT_QUOTE_API: http://backend:3000
       BOT_STATE_FILE: /app/offchain/state/bot-state.json
+      BOT_MEME_STATE_FILE: /app/offchain/state/meme-bot-state.json
       BOT_ENV_FILE: /run/secrets/bot.env
+    init: true
     volumes:
       - type: bind
         source: ${DEVNET_BOT_ENV_FILE:-./.devnet/bot.env}
@@ -67,6 +89,14 @@ services:
     healthcheck:
       disable: true
     restart: on-failure:3
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - app
 
@@ -76,6 +106,7 @@ secrets:
 
 volumes:
   bot_state:
+  projection_state:
 
 networks:
   app:

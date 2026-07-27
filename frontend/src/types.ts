@@ -185,6 +185,127 @@ export interface WalletPortfolioResponse {
   assets: WalletAssetBalance[];
 }
 
+export type MemeStatus =
+  | "created"
+  | "curve_active"
+  | "buy_paused"
+  | "graduating"
+  | "clob_active"
+  | "cancelled"
+  | "emergency_paused";
+
+export interface MemeGraduationProgress {
+  realAptReserve: string;
+  graduationAptThreshold: string;
+  remainingApt: string;
+  progressBps: string;
+  graduated: boolean;
+}
+
+export interface MemeGraduation {
+  marketId: string;
+  anchorPrice: string;
+  aptLiquidity: string;
+  tokenLiquidity: string;
+  initialOrderCount: string;
+  liquidityLocked: boolean;
+}
+
+export interface MemeLaunch {
+  launchId: string;
+  version: string;
+  templateId: string;
+  launchAddress: string;
+  creator: string;
+  metadataAddress: string;
+  name: string;
+  symbol: string;
+  iconUri: string;
+  projectUri: string;
+  decimals: number;
+  statusCode: string;
+  status: MemeStatus;
+  buyPauseReason: string;
+  createdAtSecs: string;
+  fixedSupply: string;
+  curveTokenReserve: string;
+  realAptReserve: string;
+  virtualAptReserve: string;
+  graduationAptThreshold: string;
+  curveFeeBps: string;
+  creatorFeeShareBps: string;
+  protocolFeeBalance: string;
+  creatorFeeBalance: string;
+  marketId: string | null;
+  progress: MemeGraduationProgress;
+  graduation: MemeGraduation | null;
+}
+
+export interface MemeLaunchListResponse {
+  launchCount: string;
+  offset: number;
+  limit: number;
+  launches: MemeLaunch[];
+}
+
+export interface MemeTemplate {
+  templateId: string;
+  enabled: boolean;
+  fixedSupply: string;
+  decimals: number;
+  virtualAptReserve: string;
+  graduationAptThreshold: string;
+  curveFeeBps: string;
+  creatorFeeShareBps: string;
+  graduation: {
+    priceScale: string;
+    sizeScale: string;
+    tickSize: string;
+    lotSize: string;
+    takerFeeBps: string;
+    liquidityBps: string;
+    orderStepBps: string;
+    orderCountPerSide: string;
+  };
+}
+
+export interface MemeCurveQuote {
+  launchId: string;
+  side: "buy" | "sell";
+  amountIn: string;
+  amountOut: string;
+  inputAsset: "APT" | "MEME";
+  outputAsset: "APT" | "MEME";
+  netAmountIn: string | null;
+  grossAmountOut: string | null;
+  totalFee: string;
+  protocolFee: string;
+  creatorFee: string;
+}
+
+export interface MemeCurveTrade {
+  version: string;
+  eventIndex: number;
+  hash: string | null;
+  timestamp: string | null;
+  launchId: string;
+  metadataAddress: string;
+  trader: string;
+  side: "buy" | "sell";
+  amountIn: string;
+  amountOut: string;
+  feeAmount: string;
+  tokenReserveAfter: string;
+  realAptReserveAfter: string;
+  virtualAptReserve: string;
+}
+
+export interface MemeTradesResponse {
+  ledgerVersion: string;
+  launchId: string;
+  trades: MemeCurveTrade[];
+}
+
 export interface EntryData {
   function: `${string}::${string}::${string}`;
   typeArguments: string[];

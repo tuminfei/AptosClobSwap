@@ -87,9 +87,10 @@ function tradeFromMakerFill(transaction, data, market) {
 }
 
 export class ChainProjection {
-  constructor(deployment, fetcher = fetch) {
+  constructor(deployment, fetcher = fetch, store = null) {
     this.deployment = deployment;
     this.fetcher = fetcher;
+    this.store = store;
     this.ordersByMarket = new Map();
     this.tradesByMarket = new Map();
     this.ledgerVersion = String(deployment.ledgerVersion ?? "0");
@@ -103,6 +104,8 @@ export class ChainProjection {
         : null);
     this.hasSynced = false;
     this.syncPromise = null;
+    this.hydrationPromise = null;
+    this.hydrated = this.store == null;
     const configuredHistoryLimit = BigInt(deployment.historyLimit ?? DEFAULT_HISTORY_LIMIT);
     this.historyLimit = configuredHistoryLimit > 0n ? configuredHistoryLimit : DEFAULT_HISTORY_LIMIT;
     this.updateMarkets(deployment.markets ?? (deployment.market ? [deployment.market] : []));
@@ -114,6 +117,52 @@ export class ChainProjection {
       if (!this.ordersByMarket.has(market.id)) this.ordersByMarket.set(market.id, new Map());
       if (!this.tradesByMarket.has(market.id)) this.tradesByMarket.set(market.id, []);
     }
+  }
+
+  persistenceSnapshot() {
+    return {
+      ledgerVersion: this.ledgerVersion,
+      nextVersion: this.nextVersion?.toString() ?? null,
+      lastContractVersion: this.lastContractVersion.toString(),
+      hasSynced: this.hasSynced,
+      ordersByMarket: [...this.ordersByMarket.entries()]
+        .map(([marketId, orders]) => [marketId, [...orders.entries()]]),
+      tradesByMarket: [...this.tradesByMarket.entries()],
+    };
+  }
+
+  restore(snapshot) {
+    this.ledgerVersion = String(snapshot.ledgerVersion);
+    this.nextVersion = snapshot.nextVersion == null
+      ? null
+      : BigInt(snapshot.nextVersion);
+    this.lastContractVersion = BigInt(snapshot.lastContractVersion);
+    this.hasSynced = Boolean(snapshot.hasSynced);
+    this.ordersByMarket = new Map(
+      (snapshot.ordersByMarket ?? [])
+        .map(([marketId, orders]) => [marketId, new Map(orders)]),
+    );
+    this.tradesByMarket = new Map(snapshot.tradesByMarket ?? []);
+    this.updateMarkets(this.markets);
+  }
+
+  async hydrate() {
+    if (this.hydrated) return;
+    if (!this.hydrationPromise) {
+      this.hydrationPromise = Promise.resolve(this.store.load())
+        .then((snapshot) => {
+          if (snapshot) this.restore(snapshot);
+          this.hydrated = true;
+        })
+        .finally(() => {
+          this.hydrationPromise = null;
+        });
+    }
+    await this.hydrationPromise;
+  }
+
+  async persist() {
+    if (this.store) await this.store.save(this.persistenceSnapshot());
   }
 
   applyTransactions(transactions) {
@@ -265,10 +314,12 @@ export class ChainProjection {
       transactions.sort((left, right) => BigInt(left.version) < BigInt(right.version) ? -1 : 1);
       this.applyTransactions(transactions);
       this.lastContractVersion = BigInt(versions.at(-1));
+      await this.persist();
       if (versions.length < INDEXER_PAGE_SIZE) break;
     }
     this.ledgerVersion = String(targetVersion);
     this.hasSynced = true;
+    await this.persist();
   }
 
   async syncFromLedger(targetVersion) {
@@ -290,18 +341,33 @@ export class ChainProjection {
       if (!Array.isArray(transactions) || transactions.length === 0) break;
       this.applyTransactions(transactions);
       this.nextVersion = BigInt(transactions.at(-1).version) + 1n;
+      await this.persist();
     }
     this.ledgerVersion = targetVersion.toString();
     this.hasSynced = true;
+    await this.persist();
   }
 
   async syncInner() {
+    await this.hydrate();
     const ledger = await this.requestJson(this.deployment.restUrl);
     const targetVersion = BigInt(ledger.ledger_version);
+    if (
+      this.hasSynced
+      && (
+        targetVersion < BigInt(this.ledgerVersion)
+        || targetVersion < this.lastContractVersion
+      )
+    ) {
+      throw new Error(
+        "Aptos ledger is older than the persisted CLOB checkpoint; rebuild the SQLite projection after a network reset",
+      );
+    }
     if (this.markets.length === 0) {
       this.nextVersion = targetVersion + 1n;
       this.ledgerVersion = ledger.ledger_version;
       this.hasSynced = true;
+      await this.persist();
       return;
     }
     if (this.indexerUrl) {

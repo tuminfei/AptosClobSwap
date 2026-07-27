@@ -16,6 +16,10 @@ test("loads a bounded dry-run configuration by default", () => {
   assert.equal(config.orderTransactionSize, 10);
   assert.equal(config.maxGasAmount, 200_000);
   assert.equal(config.simulationTimeoutMs, 2_000);
+  assert.equal(config.clobEnabled, true);
+  assert.equal(config.meme.enabled, false);
+  assert.equal(config.meme.buyProbability, 0.75);
+  assert.equal(config.meme.rotateOnGraduation, true);
 });
 
 test("rejects inverted random lot and spread ranges", () => {
@@ -88,5 +92,26 @@ test("rejects order sizes that are not lot-aligned", () => {
   assert.throws(
     () => loadBotConfig({ BOT_LOT_SIZE: "10", BOT_ORDER_SIZE: "101" }),
     /lot-aligned/,
+  );
+});
+
+test("requires live mode and bounded amounts for the Meme Bot", () => {
+  assert.throws(
+    () => loadBotConfig({ BOT_MEME_ENABLED: "true" }),
+    /requires BOT_MODE=live/,
+  );
+  assert.throws(
+    () => loadBotConfig({
+      BOT_MEME_MIN_BUY_OCTAS: "200",
+      BOT_MEME_MAX_BUY_OCTAS: "100",
+    }),
+    /must not exceed/,
+  );
+  assert.throws(
+    () => loadBotConfig({
+      BOT_MEME_MIN_SELL_BPS: "5000",
+      BOT_MEME_MAX_SELL_BPS: "4000",
+    }),
+    /sell BPS range/,
   );
 });

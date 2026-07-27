@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-07-26T15:26:31.057Z",
+  "network": "local",
+  "chainId": 164,
+  "moduleAddress": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e",
+  "templateId": "0",
+  "automaticGraduationMarketId": "3",
+  "permissionlessGraduationMarketId": "4",
+  "requirements": {
+    "automaticGraduationMinimumHeadroomBps": "3000",
+    "initialGraduationOrders": "8"
+  },
+  "transactions": [
+    {
+      "scenario": "create_meme",
+      "function": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e::meme_launchpad::create_meme",
+      "transactionHash": "0x470b805cc596b371c1d544bfe93ac3da16027dd6429c7d23a409df9711468b32",
+      "gasUsed": "30052",
+      "maxGasAmount": "200000",
+      "headroomBps": "8497"
+    },
+    {
+      "scenario": "curve_buy",
+      "function": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e::meme_launchpad::buy_exact_in",
+      "transactionHash": "0x4732f1ab765d43ff545716e1ff2cb8c857ca99c693d33fcba830c6905354f292",
+      "gasUsed": "16240",
+      "maxGasAmount": "200000",
+      "headroomBps": "9188"
+    },
+    {
+      "scenario": "curve_sell",
+      "function": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e::meme_launchpad::sell_exact_in",
+      "transactionHash": "0xc03a5e5967f328eab70b80574b3821a81850a294127b6594e2a04d766171a97a",
+      "gasUsed": "242",
+      "maxGasAmount": "200000",
+      "headroomBps": "9987"
+    },
+    {
+      "scenario": "automatic_graduation",
+      "function": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e::meme_launchpad::buy_exact_in_and_graduate",
+      "transactionHash": "0xa8d85c0f403dd8bed1b0a7b32a028bf33eedff86aa051dccd7a433dd92f636f7",
+      "gasUsed": "101097",
+      "maxGasAmount": "200000",
+      "headroomBps": "4945"
+    },
+    {
+      "scenario": "permissionless_graduation",
+      "function": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e::meme_launchpad::graduate",
+      "transactionHash": "0x0520cd077f63b159cb55a97ecbd2be4d3dff83a2bdaaa659d185b79441bb2720",
+      "gasUsed": "95685",
+      "maxGasAmount": "200000",
+      "headroomBps": "5215"
+    },
+    {
+      "scenario": "post_graduation_clob_ioc",
+      "function": "0xcd14a9f11df0f06b687b01fd1d2a77f433b33083645d4380a2f8de13ba7d935e::swap_router::swap_exact_in",
+      "transactionHash": "0x7951ed30b817fd48022fa4a8b4ec4a3ac5a435b1f08b878c7367f4d53f5e0d75",
+      "gasUsed": "9115",
+      "maxGasAmount": "200000",
+      "headroomBps": "9544"
+    }
+  ]
+}

@@ -3,15 +3,16 @@
 The project includes scripts for running a fresh Aptos Localnet, publishing the
 Move package, and starting the API and frontend on port 3000.
 
-## One-command startup
+## One-command release
 
 From `aptos-move/aptos-clob-swap`:
 
 ```bash
-./scripts/local-dev.sh
+./scripts/localnet-release.sh
 ```
 
-The script performs these steps:
+The release script performs these steps and leaves the environment running in
+detached mode:
 
 1. Uses `target/release/aptos` when available to avoid slow Debug-node cryptographic precomputation, otherwise uses or builds `target/debug/aptos`. Set `APTOS_BIN` to override the selection.
 2. Starts a deterministic Localnet and waits for REST and Faucet readiness.
@@ -19,7 +20,22 @@ The script performs these steps:
 4. Creates and funds a deterministic local-only deployer.
 5. Compiles and runs all Move tests, then publishes the package.
 6. Writes `.localnet/deployment.json` and starts the application on port 3000.
-7. Creates funded maker/taker accounts and starts the live liquidity and random-trade Bot.
+7. Creates funded maker/taker accounts and starts the live CLOB liquidity and
+   Meme launch/trading workers.
+8. Verifies the deployment record, CLOB and Meme modules, API health, and Bot process.
+
+Use the foreground development variant when logs should stay attached to the
+terminal:
+
+```bash
+./scripts/local-dev.sh
+```
+
+For contracts without API, frontend, or Bot:
+
+```bash
+./scripts/localnet-release.sh --contracts-only
+```
 
 Missing npm dependencies are installed from the lockfiles with the local cache
 preferred and up to three attempts. Set `APTOS_LOCAL_NPM_INSTALL_ATTEMPTS` to
@@ -111,8 +127,11 @@ The Localnet data, logs, deployment output, and deterministic test key live in
 the ignored `.localnet/` directory. The key is insecure by design and must
 never be used on Devnet, Testnet, or Mainnet.
 
-The Bot log is `.localnet/bot.stdout.log`. Its generated maker/taker credentials
-are local-only and stored in `.localnet/bot.env` with mode `0600`.
+The combined Bot log is `.localnet/bot.stdout.log`. Its generated maker/taker
+credentials are local-only and stored in `.localnet/bot.env` with mode `0600`.
+CLOB order state is `.localnet/bot-state.json`; current Meme launch, inventory,
+graduated markets, and rotation state are stored separately in
+`.localnet/meme-bot-state.json`.
 
 Run the complete real Web Wallet and page interaction suite with:
 
@@ -126,3 +145,9 @@ command, fresh-chain options, and manual **Activate Web Wallet** settings.
 By default, a stopped Localnet is reset on startup to avoid stale ledger-time
 failures. Set `APTOS_LOCALNET_FORCE_RESTART=0` to preserve an existing node
 database when deliberately testing restart behavior.
+
+The CLOB and Meme read projections share
+`.localnet/projections.sqlite`. Because `local-dev.sh` creates a fresh ledger,
+it removes the previous projection before starting the backend. Direct Devnet
+and Docker processes retain their projection checkpoint across restarts; see
+`sqlite-projections.md`.

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "PENDING",
+  "status": "pending",
+  "network": "devnet",
+  "chainId": "243",
+  "gitCommit": "PENDING",
+  "moduleAddress": "0xPENDING",
+  "controllerAddress": "0xPENDING",
+  "sourceBundleSha256": "PENDING",
+  "canaryConfigSha256": "PENDING",
+  "artifacts": {
+    "auditManifest": "meme-v2-security-manifest.json",
+    "auditAttestation": "meme-v2-audit-attestation.json",
+    "auditFindings": "meme-v2-audit-findings.json",
+    "canaryConfig": "meme-v2.devnet-canary.json",
+    "canaryDeployment": "meme-v2-deployment.json",
+    "canaryEvidence": "meme-v2-devnet-canary-evidence.json",
+    "recoveryEvidence": "meme-v2-devnet-recovery-evidence.json",
+    "gasReport": "meme-v2-devnet-gas-report.json"
+  },
+  "findings": {
+    "openP0": 0,
+    "openP1": 0,
+    "openAcceptedP2": 0
+  },
+  "approvals": {
+    "securityReviewer": {
+      "name": "PENDING",
+      "decision": "pending",
+      "approvedAt": "PENDING"
+    },
+    "operationsReviewer": {
+      "name": "PENDING",
+      "decision": "pending",
+      "approvedAt": "PENDING"
+    },
+    "releaseOperator": {
+      "name": "PENDING",
+      "decision": "pending",
+      "approvedAt": "PENDING"
+    }
+  }
+}

@@ -60,7 +60,7 @@ fi
 
 if [[ ! -f "$DEPLOYMENT_FILE" ]]; then
   echo "Devnet deployment file not found: $DEPLOYMENT_FILE" >&2
-  echo "Run ./scripts/devnet-redeploy.sh to initialize and publish Devnet first." >&2
+  echo "Run ./scripts/devnet-release.sh to initialize and publish Devnet first." >&2
   exit 1
 fi
 
@@ -108,5 +108,16 @@ echo "  App: http://127.0.0.1:$PORT"
 
 cd "$PROJECT_DIR"
 export DEPLOYMENT_CONFIG="$DEPLOYMENT_FILE"
+export PROJECTION_SQLITE_PATH="${PROJECTION_SQLITE_PATH:-${MEME_SQLITE_PATH:-$PROJECT_DIR/.devnet/projections.sqlite}}"
+legacy_projection="$PROJECT_DIR/.devnet/meme-projection.sqlite"
+if [[ "$PROJECTION_SQLITE_PATH" == "$PROJECT_DIR/.devnet/projections.sqlite" ]] \
+  && [[ ! -e "$PROJECTION_SQLITE_PATH" ]] \
+  && [[ -e "$legacy_projection" ]]; then
+  for suffix in "" "-wal" "-shm"; do
+    if [[ -e "$legacy_projection$suffix" ]]; then
+      mv "$legacy_projection$suffix" "$PROJECTION_SQLITE_PATH$suffix"
+    fi
+  done
+fi
 export PORT
 exec npm --prefix offchain start

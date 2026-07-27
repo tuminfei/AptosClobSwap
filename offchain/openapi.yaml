@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Aptos CLOB Swap Quote API
-  version: 0.1.0
-  description: Read-only order-book depth, recent trades, exact-in, and exact-out buy quote API.
+  title: Aptos CLOB Swap and Meme Launch API
+  version: 0.2.0
+  description: Read-only CLOB market data plus Meme Launch V2 discovery, lifecycle, curve trades, and on-chain quotes.
 servers:
   - url: http://127.0.0.1:3000
 paths:
@@ -15,11 +15,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [status]
-                properties:
-                  status:
-                    const: ok
+                $ref: "#/components/schemas/Health"
   /v1/markets/{market_id}/depth:
     get:
       operationId: getMarketDepth
@@ -40,6 +36,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Depth"
         "400":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
@@ -181,10 +179,146 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /v1/memes:
+    get:
+      operationId: listMemeLaunches
+      parameters:
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/MemeStatus"
+      responses:
+        "200":
+          description: Newest Meme launches read from the on-chain registry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeLaunchList"
+        "400":
+          $ref: "#/components/responses/Error"
+  /v1/memes/templates/{template_id}:
+    get:
+      operationId: getMemeEconomicTemplate
+      parameters:
+        - name: template_id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/U64"
+      responses:
+        "200":
+          description: Governed curve and CLOB graduation parameters for Meme creation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeTemplate"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/memes/{launch_id}:
+    get:
+      operationId: getMemeLaunch
+      parameters:
+        - $ref: "#/components/parameters/LaunchId"
+      responses:
+        "200":
+          description: Authoritative launch identity, curve, fee, lifecycle, and graduation state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeLaunch"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/memes/{launch_id}/quote:
+    get:
+      operationId: getMemeCurveQuote
+      parameters:
+        - $ref: "#/components/parameters/LaunchId"
+        - name: side
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [buy, sell]
+        - name: amount_in
+          in: query
+          required: true
+          description: Raw APT octas for a buy or raw Meme units for a sell.
+          schema:
+            $ref: "#/components/schemas/U64"
+      responses:
+        "200":
+          description: Quote returned by the launch contract's current curve state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeQuote"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/memes/{launch_id}/progress:
+    get:
+      operationId: getMemeGraduationProgress
+      parameters:
+        - $ref: "#/components/parameters/LaunchId"
+      responses:
+        "200":
+          description: Current graduation threshold progress and linked CLOB market.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeProgressResponse"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/memes/{launch_id}/trades:
+    get:
+      operationId: getMemeCurveTrades
+      parameters:
+        - $ref: "#/components/parameters/LaunchId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Curve trades projected from duplicate-safe on-chain event consumption.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeTrades"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   parameters:
     MarketId:
       name: market_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^(0|[1-9][0-9]*)$"
+    LaunchId:
+      name: launch_id
       in: path
       required: true
       schema:
@@ -208,6 +342,60 @@ components:
                   message:
                     type: string
   schemas:
+    ProjectionProcessorHealth:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [idle, empty, ready]
+        processorName:
+          type: string
+        schemaVersion:
+          type: integer
+        moduleAddress:
+          type: string
+        deploymentVersion:
+          $ref: "#/components/schemas/U64"
+        ledgerVersion:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        nextVersion:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        lastContractVersion:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        hasSynced:
+          type: boolean
+        journalMode:
+          type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+    ProjectionHealth:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        clob:
+          $ref: "#/components/schemas/ProjectionProcessorHealth"
+        meme:
+          $ref: "#/components/schemas/ProjectionProcessorHealth"
+    Health:
+      type: object
+      required: [status, projections]
+      properties:
+        status:
+          const: ok
+        projections:
+          $ref: "#/components/schemas/ProjectionHealth"
     U64:
       type: string
       pattern: "^(0|[1-9][0-9]*)$"
@@ -424,3 +612,320 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Fill"
+    MemeStatus:
+      type: string
+      enum:
+        - created
+        - curve_active
+        - buy_paused
+        - graduating
+        - clob_active
+        - cancelled
+        - emergency_paused
+    MemeTemplate:
+      type: object
+      required:
+        - templateId
+        - enabled
+        - fixedSupply
+        - decimals
+        - virtualAptReserve
+        - graduationAptThreshold
+        - curveFeeBps
+        - creatorFeeShareBps
+        - graduation
+      properties:
+        templateId:
+          $ref: "#/components/schemas/U64"
+        enabled:
+          type: boolean
+        fixedSupply:
+          $ref: "#/components/schemas/U64"
+        decimals:
+          type: integer
+          minimum: 0
+          maximum: 18
+        virtualAptReserve:
+          $ref: "#/components/schemas/U64"
+        graduationAptThreshold:
+          $ref: "#/components/schemas/U64"
+        curveFeeBps:
+          $ref: "#/components/schemas/U64"
+        creatorFeeShareBps:
+          $ref: "#/components/schemas/U64"
+        graduation:
+          type: object
+          required:
+            - priceScale
+            - sizeScale
+            - tickSize
+            - lotSize
+            - takerFeeBps
+            - liquidityBps
+            - orderStepBps
+            - orderCountPerSide
+          properties:
+            priceScale:
+              $ref: "#/components/schemas/U64"
+            sizeScale:
+              $ref: "#/components/schemas/U64"
+            tickSize:
+              $ref: "#/components/schemas/U64"
+            lotSize:
+              $ref: "#/components/schemas/U64"
+            takerFeeBps:
+              $ref: "#/components/schemas/U64"
+            liquidityBps:
+              $ref: "#/components/schemas/U64"
+            orderStepBps:
+              $ref: "#/components/schemas/U64"
+            orderCountPerSide:
+              $ref: "#/components/schemas/U64"
+    MemeGraduationProgress:
+      type: object
+      required: [realAptReserve, graduationAptThreshold, remainingApt, progressBps, graduated]
+      properties:
+        realAptReserve:
+          $ref: "#/components/schemas/U64"
+        graduationAptThreshold:
+          $ref: "#/components/schemas/U64"
+        remainingApt:
+          $ref: "#/components/schemas/U64"
+        progressBps:
+          $ref: "#/components/schemas/U64"
+        graduated:
+          type: boolean
+    MemeGraduation:
+      type: object
+      required: [marketId, anchorPrice, aptLiquidity, tokenLiquidity, initialOrderCount, liquidityLocked]
+      properties:
+        marketId:
+          $ref: "#/components/schemas/U64"
+        anchorPrice:
+          $ref: "#/components/schemas/U64"
+        aptLiquidity:
+          $ref: "#/components/schemas/U64"
+        tokenLiquidity:
+          $ref: "#/components/schemas/U64"
+        initialOrderCount:
+          $ref: "#/components/schemas/U64"
+        liquidityLocked:
+          type: boolean
+    MemeLaunch:
+      type: object
+      required:
+        - launchId
+        - version
+        - templateId
+        - launchAddress
+        - creator
+        - metadataAddress
+        - name
+        - symbol
+        - decimals
+        - statusCode
+        - status
+        - createdAtSecs
+        - fixedSupply
+        - curveTokenReserve
+        - realAptReserve
+        - virtualAptReserve
+        - graduationAptThreshold
+        - curveFeeBps
+        - creatorFeeShareBps
+        - protocolFeeBalance
+        - creatorFeeBalance
+        - progress
+      properties:
+        launchId:
+          $ref: "#/components/schemas/U64"
+        version:
+          $ref: "#/components/schemas/U64"
+        templateId:
+          $ref: "#/components/schemas/U64"
+        launchAddress:
+          type: string
+        creator:
+          type: string
+        metadataAddress:
+          type: string
+        name:
+          type: string
+        symbol:
+          type: string
+        iconUri:
+          type: string
+        projectUri:
+          type: string
+        decimals:
+          type: integer
+          minimum: 0
+          maximum: 18
+        statusCode:
+          type: string
+          pattern: "^[0-6]$"
+        status:
+          $ref: "#/components/schemas/MemeStatus"
+        buyPauseReason:
+          $ref: "#/components/schemas/U64"
+        createdAtSecs:
+          $ref: "#/components/schemas/U64"
+        fixedSupply:
+          $ref: "#/components/schemas/U64"
+        curveTokenReserve:
+          $ref: "#/components/schemas/U64"
+        realAptReserve:
+          $ref: "#/components/schemas/U64"
+        virtualAptReserve:
+          $ref: "#/components/schemas/U64"
+        graduationAptThreshold:
+          $ref: "#/components/schemas/U64"
+        curveFeeBps:
+          $ref: "#/components/schemas/U64"
+        creatorFeeShareBps:
+          $ref: "#/components/schemas/U64"
+        protocolFeeBalance:
+          $ref: "#/components/schemas/U64"
+        creatorFeeBalance:
+          $ref: "#/components/schemas/U64"
+        marketId:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        progress:
+          $ref: "#/components/schemas/MemeGraduationProgress"
+        graduation:
+          oneOf:
+            - $ref: "#/components/schemas/MemeGraduation"
+            - type: "null"
+    MemeLaunchList:
+      type: object
+      required: [launchCount, offset, limit, launches]
+      properties:
+        launchCount:
+          $ref: "#/components/schemas/U64"
+        offset:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        launches:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemeLaunch"
+    MemeQuote:
+      type: object
+      required:
+        - launchId
+        - side
+        - amountIn
+        - amountOut
+        - inputAsset
+        - outputAsset
+        - totalFee
+        - protocolFee
+        - creatorFee
+      properties:
+        launchId:
+          $ref: "#/components/schemas/U64"
+        side:
+          type: string
+          enum: [buy, sell]
+        amountIn:
+          $ref: "#/components/schemas/U64"
+        amountOut:
+          $ref: "#/components/schemas/U64"
+        inputAsset:
+          type: string
+          enum: [APT, MEME]
+        outputAsset:
+          type: string
+          enum: [APT, MEME]
+        netAmountIn:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        grossAmountOut:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        totalFee:
+          $ref: "#/components/schemas/U64"
+        protocolFee:
+          $ref: "#/components/schemas/U64"
+        creatorFee:
+          $ref: "#/components/schemas/U64"
+    MemeProgressResponse:
+      type: object
+      required: [launchId, statusCode, status, progress]
+      properties:
+        launchId:
+          $ref: "#/components/schemas/U64"
+        statusCode:
+          type: string
+          pattern: "^[0-6]$"
+        status:
+          $ref: "#/components/schemas/MemeStatus"
+        marketId:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        progress:
+          $ref: "#/components/schemas/MemeGraduationProgress"
+    MemeTrade:
+      type: object
+      required:
+        - version
+        - eventIndex
+        - timestamp
+        - launchId
+        - trader
+        - side
+        - amountIn
+        - amountOut
+        - feeAmount
+        - tokenReserveAfter
+        - realAptReserveAfter
+      properties:
+        version:
+          $ref: "#/components/schemas/U64"
+        eventIndex:
+          type: integer
+          minimum: 0
+        hash:
+          type: [string, "null"]
+        timestamp:
+          type: [string, "null"]
+        launchId:
+          $ref: "#/components/schemas/U64"
+        trader:
+          type: string
+        side:
+          type: string
+          enum: [buy, sell]
+        amountIn:
+          $ref: "#/components/schemas/U64"
+        amountOut:
+          $ref: "#/components/schemas/U64"
+        feeAmount:
+          $ref: "#/components/schemas/U64"
+        tokenReserveAfter:
+          $ref: "#/components/schemas/U64"
+        realAptReserveAfter:
+          $ref: "#/components/schemas/U64"
+        virtualAptReserve:
+          $ref: "#/components/schemas/U64"
+    MemeTrades:
+      type: object
+      required: [ledgerVersion, launchId, trades]
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        launchId:
+          $ref: "#/components/schemas/U64"
+        trades:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemeTrade"

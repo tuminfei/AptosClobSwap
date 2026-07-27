@@ -1,0 +1,24 @@
+{
+  "_warning": "Schema example only. Do not use these placeholders as production economic parameters.",
+  "policy": "<optional deployment policy identifier>",
+  "templateId": "<u64 decimal string>",
+  "launch": {
+    "enabled": true,
+    "fixedSupply": "<positive u64 decimal string>",
+    "decimals": "<0..18 decimal string>",
+    "virtualAptReserve": "<positive u64 decimal string>",
+    "graduationAptThreshold": "<positive u64 decimal string>",
+    "curveFeeBps": "<0..1000 decimal string>",
+    "creatorFeeShareBps": "<0..10000 decimal string>"
+  },
+  "graduation": {
+    "priceScale": "<positive u64 decimal string>",
+    "sizeScale": "<positive u64 decimal string>",
+    "tickSize": "<positive u64 decimal string>",
+    "lotSize": "<positive u64 decimal string>",
+    "takerFeeBps": "<0..1000 decimal string>",
+    "liquidityBps": "<1..10000 decimal string>",
+    "orderStepBps": "<positive decimal string>",
+    "orderCountPerSide": "<1..4 decimal string>"
+  }
+}
