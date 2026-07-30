@@ -308,6 +308,49 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /v1/memes/{launch_id}/candles:
+    get:
+      operationId: getMemeCurveCandles
+      parameters:
+        - $ref: "#/components/parameters/LaunchId"
+        - name: interval
+          in: query
+          schema:
+            type: string
+            enum: [1m, 5m, 15m, 1h, 4h, 1d, 1w]
+            default: 5m
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 120
+      responses:
+        "200":
+          description: OHLCV candles derived from exact curve execution amounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeCandles"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/memes/{launch_id}/market-stats:
+    get:
+      operationId: getMemeCurveMarketStats
+      parameters:
+        - $ref: "#/components/parameters/LaunchId"
+      responses:
+        "200":
+          description: Current price, volumes, changes, and trader counts derived from curve state and executions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemeMarketStats"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   parameters:
     MarketId:
@@ -929,3 +972,119 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MemeTrade"
+    MemeCandles:
+      type: object
+      required: [ledgerVersion, launchId, interval, priceDecimals, tokenDecimals, candles]
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        launchId:
+          $ref: "#/components/schemas/U64"
+        interval:
+          type: string
+          enum: [1m, 5m, 15m, 1h, 4h, 1d, 1w]
+        priceDecimals:
+          type: integer
+          const: 8
+        tokenDecimals:
+          type: integer
+          minimum: 0
+          maximum: 18
+        candles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Candle"
+    MemeMarketPeriod:
+      type: object
+      required: [changeBps, highPriceOctas, lowPriceOctas, aptVolume, tokenVolume, tradeCount, buyCount, sellCount, traderCount, buyerCount, sellerCount]
+      properties:
+        changeBps:
+          oneOf:
+            - type: string
+              pattern: "^-?[0-9]+$"
+            - type: "null"
+        highPriceOctas:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        lowPriceOctas:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"
+        aptVolume:
+          $ref: "#/components/schemas/U64"
+        tokenVolume:
+          $ref: "#/components/schemas/U64"
+        tradeCount:
+          type: integer
+          minimum: 0
+        buyCount:
+          type: integer
+          minimum: 0
+        sellCount:
+          type: integer
+          minimum: 0
+        traderCount:
+          type: integer
+          minimum: 0
+        buyerCount:
+          type: integer
+          minimum: 0
+        sellerCount:
+          type: integer
+          minimum: 0
+    MemeMarketStats:
+      type: object
+      required: [ledgerVersion, generatedAt, launchId, priceDecimals, currentPriceOctas, priceSource, fullyDilutedValueOctas, circulatingSupply, soldBps, allTime, periods, lastTradeAt]
+      properties:
+        ledgerVersion:
+          $ref: "#/components/schemas/U64"
+        generatedAt:
+          type: string
+          format: date-time
+        launchId:
+          $ref: "#/components/schemas/U64"
+        priceDecimals:
+          type: integer
+          const: 8
+        currentPriceOctas:
+          $ref: "#/components/schemas/U64"
+        priceSource:
+          type: string
+          enum: [last_trade, curve_spot]
+        fullyDilutedValueOctas:
+          $ref: "#/components/schemas/U64"
+        circulatingSupply:
+          $ref: "#/components/schemas/U64"
+        soldBps:
+          $ref: "#/components/schemas/U64"
+        allTime:
+          type: object
+          required: [aptVolume, tokenVolume, tradeCount, traderCount]
+          properties:
+            aptVolume:
+              $ref: "#/components/schemas/U64"
+            tokenVolume:
+              $ref: "#/components/schemas/U64"
+            tradeCount:
+              type: integer
+              minimum: 0
+            traderCount:
+              type: integer
+              minimum: 0
+        periods:
+          type: object
+          required: [5m, 1h, 4h, 24h]
+          properties:
+            5m:
+              $ref: "#/components/schemas/MemeMarketPeriod"
+            1h:
+              $ref: "#/components/schemas/MemeMarketPeriod"
+            4h:
+              $ref: "#/components/schemas/MemeMarketPeriod"
+            24h:
+              $ref: "#/components/schemas/MemeMarketPeriod"
+        lastTradeAt:
+          oneOf:
+            - $ref: "#/components/schemas/U64"
+            - type: "null"

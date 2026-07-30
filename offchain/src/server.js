@@ -76,6 +76,8 @@ const assetMetadataCache = new Map();
 let memeProjection = null;
 let memeProjectionKey = null;
 let memeProjectionStore = null;
+let memeReadService = null;
+let memeReadServiceKey = null;
 
 async function viewFunction(deployment, moduleName, functionName, args = []) {
   return viewFunctionAt(
@@ -206,12 +208,16 @@ function loadMemeReadService(deployment) {
     }, aptosFetch, memeProjectionStore);
     memeProjectionKey = key;
   }
-  return new MemeReadService({
-    view: (moduleName, functionName, args = []) =>
-      viewFunction(deployment, moduleName, functionName, args),
-    loadMetadata: (asset) => loadAssetMetadata(deployment, asset),
-    projection: memeProjection,
-  });
+  if (!memeReadService || memeReadServiceKey !== key) {
+    memeReadService = new MemeReadService({
+      view: (moduleName, functionName, args = []) =>
+        viewFunction(deployment, moduleName, functionName, args),
+      loadMetadata: (asset) => loadAssetMetadata(deployment, asset),
+      projection: memeProjection,
+    });
+    memeReadServiceKey = key;
+  }
+  return memeReadService;
 }
 
 async function configuredMemeService() {
@@ -530,6 +536,23 @@ const server = createServer(async (request, response) => {
         memeTradesMatch[1],
         Number(url.searchParams.get("limit") ?? "50"),
       ));
+    }
+    const memeCandlesMatch = url.pathname.match(/^\/v1\/memes\/([0-9]+)\/candles$/);
+    if (memeCandlesMatch) {
+      const service = await configuredMemeService();
+      return json(response, 200, await service.candles(
+        memeCandlesMatch[1],
+        url.searchParams.get("interval") ?? "5m",
+        Number(url.searchParams.get("limit") ?? "120"),
+      ));
+    }
+    const memeMarketStatsMatch = url.pathname.match(/^\/v1\/memes\/([0-9]+)\/market-stats$/);
+    if (memeMarketStatsMatch) {
+      return json(
+        response,
+        200,
+        await (await configuredMemeService()).marketStats(memeMarketStatsMatch[1]),
+      );
     }
     const memeProgressMatch = url.pathname.match(/^\/v1\/memes\/([0-9]+)\/progress$/);
     if (memeProgressMatch) {

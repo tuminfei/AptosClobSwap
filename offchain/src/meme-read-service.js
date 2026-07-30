@@ -1,3 +1,5 @@
+import { buildMemeCandles, buildMemeMarketStats } from "./meme-market.js";
+
 export const MEME_STATUS = Object.freeze({
   "0": "created",
   "1": "curve_active",
@@ -127,15 +129,27 @@ function requireU64(value, field) {
 }
 
 export class MemeReadService {
-  constructor({ view, loadMetadata, projection = null }) {
+  constructor({ view, loadMetadata, projection = null, cacheTtlMs = 2_000 }) {
     this.view = view;
     this.loadMetadata = loadMetadata;
     this.projection = projection;
+    this.cacheTtlMs = cacheTtlMs;
+    this.launchCountCache = null;
+    this.launchCache = new Map();
   }
 
   async launchCount() {
-    const [count] = await this.view("meme_registry", "launch_count");
-    return String(count);
+    const now = Date.now();
+    if (this.launchCountCache?.expiresAt > now) return this.launchCountCache.promise;
+    const promise = this.view("meme_registry", "launch_count")
+      .then(([count]) => String(count));
+    this.launchCountCache = { expiresAt: now + this.cacheTtlMs, promise };
+    try {
+      return await promise;
+    } catch (error) {
+      if (this.launchCountCache?.promise === promise) this.launchCountCache = null;
+      throw error;
+    }
   }
 
   async template(templateId) {
@@ -210,6 +224,20 @@ export class MemeReadService {
   }
 
   async loadLaunch(id) {
+    const now = Date.now();
+    const cached = this.launchCache.get(id);
+    if (cached?.expiresAt > now) return cached.promise;
+    const promise = this.loadLaunchFresh(id);
+    this.launchCache.set(id, { expiresAt: now + this.cacheTtlMs, promise });
+    try {
+      return await promise;
+    } catch (error) {
+      if (this.launchCache.get(id)?.promise === promise) this.launchCache.delete(id);
+      throw error;
+    }
+  }
+
+  async loadLaunchFresh(id) {
     const [identity, curve, marketResult] = await Promise.all([
       this.view("meme_launchpad", "launch_identity_info", [id]),
       this.view("meme_launchpad", "launch_curve_info", [id]),
@@ -297,6 +325,66 @@ export class MemeReadService {
       ledgerVersion: String(snapshot.ledgerVersion),
       launchId: id,
       trades: (snapshot.trades[id] ?? []).slice(0, limit),
+    };
+  }
+
+  async candles(launchId, interval, limit = 120) {
+    const id = await this.assertLaunchExists(launchId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw new MemeReadError("INVALID_ARGUMENT", "limit must be an integer between 1 and 500");
+    }
+    const launch = await this.loadLaunch(id);
+    if (!this.projection) {
+      let candles;
+      try {
+        candles = buildMemeCandles([], launch.decimals, interval, limit);
+      } catch (error) {
+        throw new MemeReadError("INVALID_ARGUMENT", error.message, { cause: error });
+      }
+      return {
+        ledgerVersion: "0",
+        launchId: id,
+        interval,
+        priceDecimals: 8,
+        tokenDecimals: launch.decimals,
+        candles,
+      };
+    }
+    const snapshot = await this.projection.snapshot();
+    let candles;
+    try {
+      candles = buildMemeCandles(
+        snapshot.trades[id] ?? [],
+        launch.decimals,
+        interval,
+        limit,
+      );
+    } catch (error) {
+      throw new MemeReadError("INVALID_ARGUMENT", error.message, { cause: error });
+    }
+    return {
+      ledgerVersion: String(snapshot.ledgerVersion),
+      launchId: id,
+      interval,
+      priceDecimals: 8,
+      tokenDecimals: launch.decimals,
+      candles,
+    };
+  }
+
+  async marketStats(launchId) {
+    const id = await this.assertLaunchExists(launchId);
+    const launch = await this.loadLaunch(id);
+    if (!this.projection) {
+      return {
+        ledgerVersion: "0",
+        ...buildMemeMarketStats(launch, []),
+      };
+    }
+    const snapshot = await this.projection.snapshot();
+    return {
+      ledgerVersion: String(snapshot.ledgerVersion),
+      ...buildMemeMarketStats(launch, snapshot.trades[id] ?? []),
     };
   }
 }

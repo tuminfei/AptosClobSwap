@@ -2,9 +2,11 @@ import userEvent from "@testing-library/user-event";
 import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  MemeCandlesResponse,
   MemeCurveQuote,
   MemeLaunch,
   MemeLaunchListResponse,
+  MemeMarketStatsResponse,
   MemeTemplate,
   MemeTradesResponse,
   WalletPortfolioResponse,
@@ -26,6 +28,16 @@ vi.mock("../providers/ChainWalletProvider", () => ({
 }));
 vi.mock("../providers/StatusProvider", () => ({
   useStatus: () => ({ message: "", kind: "idle", setStatus }),
+}));
+vi.mock("klinecharts", () => ({
+  init: () => ({
+    createIndicator: vi.fn(),
+    setPriceVolumePrecision: vi.fn(),
+    applyNewData: vi.fn(),
+    resize: vi.fn(),
+    scrollToRealTime: vi.fn(),
+  }),
+  dispose: vi.fn(),
 }));
 
 const launch: MemeLaunch = {
@@ -92,6 +104,57 @@ const trades: MemeTradesResponse = {
   }],
 };
 
+const candles: MemeCandlesResponse = {
+  ledgerVersion: "55",
+  launchId: "0",
+  interval: "5m",
+  priceDecimals: 8,
+  tokenDecimals: 8,
+  candles: [{
+    startTime: "1700000000000",
+    endTime: "1700000300000",
+    open: "1000000",
+    high: "1100000",
+    low: "900000",
+    close: "1000000",
+    baseVolume: "10000000000",
+    quoteVolume: "100000000",
+    tradeCount: 1,
+  }],
+};
+
+const marketStats: MemeMarketStatsResponse = {
+  ledgerVersion: "55",
+  generatedAt: "2026-07-28T00:00:00.000Z",
+  launchId: "0",
+  priceDecimals: 8,
+  currentPriceOctas: "1000000",
+  priceSource: "last_trade",
+  fullyDilutedValueOctas: "1000000000000",
+  circulatingSupply: "25000000000000",
+  soldBps: "2500",
+  allTime: {
+    aptVolume: "100000000",
+    tokenVolume: "10000000000",
+    tradeCount: 1,
+    traderCount: 1,
+  },
+  periods: Object.fromEntries(["5m", "1h", "4h", "24h"].map((window) => [window, {
+    changeBps: "250",
+    highPriceOctas: "1100000",
+    lowPriceOctas: "900000",
+    aptVolume: "100000000",
+    tokenVolume: "10000000000",
+    tradeCount: 1,
+    buyCount: 1,
+    sellCount: 0,
+    traderCount: 1,
+    buyerCount: 1,
+    sellerCount: 0,
+  }])) as MemeMarketStatsResponse["periods"],
+  lastTradeAt: "1700000000000",
+};
+
 const quote: MemeCurveQuote = {
   launchId: "0",
   side: "buy",
@@ -154,6 +217,8 @@ function renderPage() {
   client.setQueryData(["memes", "http://api", null], list);
   client.setQueryData(["meme", "http://api", "0"], launch);
   client.setQueryData(["meme-trades", "http://api", "0"], trades);
+  client.setQueryData(["meme-candles", "http://api", "0", "5m"], candles);
+  client.setQueryData(["meme-market-stats", "http://api", "0"], marketStats);
   client.setQueryData(["meme-quote", "http://api", "0", "buy", "100000000"], quote);
   client.setQueryData(["wallet-balances", "http://api", wallet.account], balances);
   client.setQueryData(["meme-template", "http://api", "0"], template);
@@ -176,11 +241,15 @@ describe("MemeLaunchPage", () => {
     expect(screen.getByRole("heading", { name: /Meme launchpad/i })).toBeVisible();
     await waitFor(() => expect(screen.getByRole("heading", { name: /Move Fast/ })).toBeVisible());
     expect(screen.getByRole("list", { name: "Launch lifecycle" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "FAST and APT curve candlestick chart" })).toBeVisible();
+    expect(screen.getByText("24h volume").nextElementSibling).toHaveTextContent("1 APT");
+    expect(screen.getByText("Unique traders").nextElementSibling).toHaveTextContent("1");
+    expect(screen.getByRole("heading", { name: "Market information" })).toBeVisible();
     expect(screen.getByText("Live curves").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText("APT on curves").nextElementSibling).toHaveTextContent("2.5");
     expect(screen.getAllByText("50.00%").length).toBeGreaterThan(0);
-    expect(screen.getByText("1 APT")).toBeVisible();
-    expect(screen.getByText("100 FAST")).toBeVisible();
+    expect(screen.getAllByText("1 APT").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("100 FAST").length).toBeGreaterThan(0);
 
     await user.type(screen.getByLabelText("Pay amount"), "1");
     await waitFor(() => expect(screen.getByText("99")).toBeVisible());
@@ -236,6 +305,8 @@ describe("MemeLaunchPage", () => {
     client.setQueryData(["memes", "http://api", null], { ...list, launches: [graduated] });
     client.setQueryData(["meme", "http://api", "0"], graduated);
     client.setQueryData(["meme-trades", "http://api", "0"], trades);
+    client.setQueryData(["meme-candles", "http://api", "0", "5m"], candles);
+    client.setQueryData(["meme-market-stats", "http://api", "0"], marketStats);
     client.setQueryData(["meme-template", "http://api", "0"], template);
     const onOpenMarket = vi.fn();
     renderWithQuery(<MemeLaunchPage apiBase="http://api" onOpenMarket={onOpenMarket} />, client);

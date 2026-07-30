@@ -637,7 +637,7 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
 .meme-search input { padding: 0 9px 0 0; }
 .meme-sort select { padding-right: 8px; }
 .meme-api-error { min-height: 44px; margin-bottom: 12px; padding: 0 14px; border: 1px solid #6b3540; display: flex; align-items: center; color: var(--red); font-size: 10px; }
-.meme-workspace { min-height: 720px; border: 1px solid var(--line); display: grid; grid-template-columns: 280px minmax(520px, 1fr) 330px; align-items: stretch; background: #101515; }
+.meme-workspace { min-height: 720px; border: 1px solid var(--line); display: grid; grid-template-columns: 260px minmax(620px, 1fr) 340px; align-items: stretch; background: #101515; }
 
 .meme-list { min-width: 0; border-right: 1px solid var(--line); background: #111617; }
 .meme-list-heading { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 9px; text-transform: uppercase; }
@@ -673,6 +673,27 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
 .meme-detail-header p { overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .meme-detail-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 .meme-detail-actions a { display: inline-flex; align-items: center; text-decoration: none; }
+.meme-market-ticker { min-width: 0; min-height: 76px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(155px, 1.2fr) repeat(4, minmax(112px, 1fr)); background: #111617; }
+.meme-market-ticker > div { min-width: 0; padding: 12px 14px; border-right: 1px solid var(--line-soft); display: grid; align-content: center; gap: 7px; }
+.meme-market-ticker > div:last-child { border-right: 0; }
+.meme-market-ticker span { color: var(--muted); font-size: 8px; text-transform: uppercase; }
+.meme-market-ticker strong { overflow-wrap: anywhere; font-size: 12px; font-variant-numeric: tabular-nums; }
+.meme-market-ticker .primary strong { color: #f2f7f5; font-size: 17px; }
+.meme-market-ticker .primary strong small { color: var(--gold); font-size: 8px; }
+.meme-market-ticker .primary i { color: #6f7b7c; font-size: 7px; font-style: normal; }
+.meme-curve-chart { min-width: 0; border-bottom: 1px solid var(--line); background: #0f1415; }
+.meme-chart-header { min-height: 54px; padding: 8px 12px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(160px, 1fr) auto auto; align-items: center; gap: 12px; }
+.meme-chart-title { min-width: 0; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 9px; }
+.meme-chart-title .meme-eyebrow { grid-column: 1 / -1; }
+.meme-chart-title h3 { margin: 0; font-size: 12px; }
+.meme-chart-title small { overflow: hidden; color: var(--muted); font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
+.meme-timeframe-tabs { height: 30px; }
+.meme-chart-stage { height: 400px; min-height: 300px; position: relative; }
+.meme-kline-chart { width: 100%; height: 100%; }
+.meme-chart-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 7px; pointer-events: none; }
+.meme-chart-empty strong { color: #d7dfdc; font-size: 11px; }
+.meme-chart-empty span { color: var(--muted); font-size: 8px; }
+.meme-chart-error { position: absolute; right: 10px; bottom: 8px; padding: 6px 8px; border: 1px solid #6b3540; background: #211418; color: var(--red); font-size: 7px; }
 .meme-lifecycle { min-height: 66px; margin: 0; padding: 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; background: #0f1415; }
 .meme-lifecycle li { min-width: 0; padding: 10px 12px; border-right: 1px solid var(--line-soft); display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 8px; color: #566163; }
 .meme-lifecycle li:last-child { border-right: 0; }
@@ -699,6 +720,35 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
 .meme-metrics > div:nth-last-child(-n+3) { border-bottom: 0; }
 .meme-metrics span { color: var(--muted); font-size: 8px; }
 .meme-metrics strong { overflow-wrap: anywhere; font-size: 11px; font-variant-numeric: tabular-nums; }
+.meme-info-grid { border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1.1fr 0.9fr; }
+.meme-info-card { min-width: 0; border-right: 1px solid var(--line); background: #111617; }
+.meme-info-card:last-child { border-right: 0; }
+.meme-info-heading { min-height: 52px; padding: 0 13px; border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.meme-info-heading > div { min-width: 0; display: grid; gap: 5px; }
+.meme-info-heading h3 { margin: 0; font-size: 11px; }
+.meme-info-heading span { color: var(--muted); font-size: 7px; }
+.meme-info-heading > i { padding: 3px 6px; border: 1px solid #365e50; color: var(--green); font-size: 7px; font-style: normal; font-weight: 800; }
+.meme-period-grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+.meme-period-grid > div { min-width: 0; min-height: 76px; padding: 10px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); display: grid; align-content: center; gap: 7px; }
+.meme-period-grid > div:last-child { border-right: 0; }
+.meme-period-grid span, .meme-period-grid small { color: var(--muted); font-size: 7px; }
+.meme-period-grid span { text-transform: uppercase; }
+.meme-period-grid strong { font-size: 11px; font-variant-numeric: tabular-nums; }
+.meme-period-grid small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meme-stat-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.meme-stat-grid > div { min-width: 0; min-height: 58px; padding: 10px 12px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); display: grid; align-content: center; gap: 6px; }
+.meme-stat-grid > div:nth-child(even) { border-right: 0; }
+.meme-stat-grid > div:nth-last-child(-n+2) { border-bottom: 0; }
+.meme-stat-grid span { color: var(--muted); font-size: 7px; text-transform: uppercase; }
+.meme-stat-grid strong { overflow-wrap: anywhere; font-size: 10px; font-variant-numeric: tabular-nums; }
+.meme-project-summary { min-height: 76px; padding: 12px 13px; border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; }
+.meme-project-summary p { margin: 0; color: #9ca7a4; font-size: 8px; line-height: 1.6; }
+.meme-project-data { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.meme-project-data > div { min-width: 0; min-height: 58px; padding: 9px 11px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); display: grid; align-content: center; gap: 6px; }
+.meme-project-data > div:nth-child(even) { border-right: 0; }
+.meme-project-data > div:nth-last-child(-n+2) { border-bottom: 0; }
+.meme-project-data dt { color: var(--muted); font-size: 7px; text-transform: uppercase; }
+.meme-project-data dd { margin: 0; overflow: hidden; color: #e1e8e5; font-size: 9px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .meme-graduation-strip { min-height: 54px; padding: 0 14px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, minmax(90px, 1fr)); align-items: center; gap: 10px; background: #10191b; color: var(--muted); font-size: 8px; }
 .meme-graduation-strip span { min-width: 0; display: grid; gap: 5px; }
 .meme-graduation-strip strong { color: #edf3f0; font-size: 9px; }
@@ -787,7 +837,7 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
   .workspace { grid-template-columns: 170px minmax(440px, 1fr) 250px 310px; }
   .ticker-stat { padding: 0 12px; }
   .depth-row, .depth-columns { padding-left: 7px; padding-right: 7px; }
-  .meme-workspace { grid-template-columns: 250px minmax(480px, 1fr) 310px; }
+  .meme-workspace { grid-template-columns: 230px minmax(540px, 1fr) 320px; }
 }
 
 @media (max-width: 1150px) {
@@ -856,6 +906,13 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
   .meme-detail { border-right: 0; }
   .meme-trade-panel form { display: grid; grid-template-columns: 1fr; }
   .meme-route-arrow { margin: -5px auto; }
+  .meme-market-ticker { grid-template-columns: repeat(3, 1fr); }
+  .meme-market-ticker > div { border-bottom: 1px solid var(--line-soft); }
+  .meme-market-ticker > div:nth-child(3) { border-right: 0; }
+  .meme-market-ticker > div:nth-last-child(-n+2) { border-bottom: 0; }
+  .meme-info-grid { grid-template-columns: 1fr; }
+  .meme-info-card { border-right: 0; border-bottom: 1px solid var(--line); }
+  .meme-info-card:last-child { border-bottom: 0; }
   .meme-quote-lines, .meme-slippage, .meme-graduate-control, .meme-trade-warning, .meme-trade-panel .submit-button { grid-column: auto; }
 }
 
@@ -956,6 +1013,13 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
   .meme-status-tabs button:last-child { grid-column: 1 / -1; border-bottom: 0; }
   .meme-detail-header { grid-template-columns: 48px minmax(0, 1fr); }
   .meme-detail-actions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  .meme-market-ticker { grid-template-columns: 1fr 1fr; }
+  .meme-market-ticker > div, .meme-market-ticker > div:nth-child(3), .meme-market-ticker > div:nth-last-child(-n+2) { border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+  .meme-market-ticker > div:nth-child(even) { border-right: 0; }
+  .meme-market-ticker > div:last-child { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
+  .meme-chart-header { grid-template-columns: minmax(0, 1fr) auto; }
+  .meme-timeframe-tabs { grid-column: 1 / -1; width: 100%; }
+  .meme-chart-stage { height: 310px; min-height: 260px; }
   .meme-lifecycle { grid-template-columns: 1fr; }
   .meme-lifecycle li { border-right: 0; border-bottom: 1px solid var(--line-soft); }
   .meme-lifecycle li:last-child { border-bottom: 0; }
@@ -963,6 +1027,9 @@ dialog form, .dialog-content { padding: 20px; display: grid; gap: 15px; }
   .meme-metrics > div, .meme-metrics > div:nth-child(3n), .meme-metrics > div:nth-last-child(-n+3) { border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
   .meme-metrics > div:nth-child(even) { border-right: 0; }
   .meme-metrics > div:nth-last-child(-n+2) { border-bottom: 0; }
+  .meme-period-grid { grid-template-columns: 1fr 1fr; }
+  .meme-period-grid > div, .meme-period-grid > div:last-child { border-right: 1px solid var(--line-soft); }
+  .meme-period-grid > div:nth-child(even) { border-right: 0; }
   .meme-graduation-strip { grid-template-columns: 1fr 1fr; padding: 10px 12px; }
   .meme-trades { overflow-x: auto; }
   .meme-trade-columns, .meme-trade-row { min-width: 660px; }

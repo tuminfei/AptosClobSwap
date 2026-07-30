@@ -7,7 +7,7 @@ import {
   moveOptionValue,
 } from "../src/meme-read-service.js";
 
-function serviceFixture() {
+function serviceFixture({ projection = null } = {}) {
   const calls = [];
   const view = async (moduleName, functionName, args = []) => {
     calls.push({ moduleName, functionName, args });
@@ -33,6 +33,7 @@ function serviceFixture() {
   };
   const service = new MemeReadService({
     view,
+    projection,
     loadMetadata: async (address) => ({
       name: `Token ${address}`,
       symbol: address === "0xa1" ? "ONE" : "ZERO",
@@ -108,10 +109,48 @@ test("loads the governed curve and CLOB graduation template", async () => {
   });
 });
 
+test("serves curve candles and market statistics from projected trades", async () => {
+  const timestamp = Date.now() * 1_000;
+  const projection = {
+    snapshot: async () => ({
+      ledgerVersion: "91",
+      trades: {
+        "0": [{
+          version: "90",
+          eventIndex: 0,
+          timestamp: String(timestamp),
+          trader: "0xb0b",
+          side: "buy",
+          amountIn: "100000000",
+          amountOut: "10000000000",
+        }],
+      },
+    }),
+  };
+  const { service, calls } = serviceFixture({ projection });
+
+  const candles = await service.candles("0", "5m", 20);
+  const stats = await service.marketStats("0");
+
+  assert.equal(candles.ledgerVersion, "91");
+  assert.equal(candles.priceDecimals, 8);
+  assert.equal(candles.candles.length, 1);
+  assert.equal(candles.candles[0].close, "1000000");
+  assert.equal(stats.ledgerVersion, "91");
+  assert.equal(stats.currentPriceOctas, "1000000");
+  assert.equal(stats.periods["24h"].tradeCount, 1);
+  assert.equal(stats.allTime.traderCount, 1);
+  assert.equal(calls.filter(({ functionName }) => functionName === "launch_count").length, 1);
+  assert.equal(calls.filter(({ functionName }) => functionName === "launch_identity_info").length, 1);
+});
+
 test("rejects missing launches and malformed quote inputs", async () => {
   const { service } = serviceFixture();
   await assert.rejects(() => service.getLaunch("2"), (error) =>
     error instanceof MemeReadError && error.code === "MEME_NOT_FOUND");
   await assert.rejects(() => service.quote("0", "hold", "1"), /side must be buy or sell/);
   await assert.rejects(() => service.quote("0", "buy", "0"), /greater than zero/);
+  await assert.rejects(() => service.candles("0", "2h", 10), (error) =>
+    error instanceof MemeReadError && error.code === "INVALID_ARGUMENT");
+  await assert.rejects(() => service.candles("0", "5m", 0), /between 1 and 500/);
 });

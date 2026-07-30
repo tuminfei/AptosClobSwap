@@ -2,6 +2,8 @@
 
 The project includes scripts for running a fresh Aptos Localnet, publishing the
 Move package, and starting the API and frontend on port 3000.
+For the complete Localnet and Devnet script catalog, safety classification, and
+command examples, see `docs/scripts.md`.
 
 ## One-command release
 

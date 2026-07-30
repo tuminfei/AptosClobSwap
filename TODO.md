@@ -115,8 +115,16 @@ Evidence and remaining production follow-ups are recorded in `docs/security-revi
 - [x] No framework or consensus-critical source is modified by this package.
 - [x] Document the minimal Aptos native 3/5 package deployment and Treasury
   operating plan.
-- [ ] Rehearse a fresh Localnet publication from a 3/5 multisig, including a
-  protocol-fee claim and small APT/FA Treasury payouts.
+- [x] Add deterministic Package/admin/Treasury payload manifests and
+  per-Owner multisig proposal helpers with dry-run defaults.
+- [x] Add one fail-closed Devnet audit wrapper for immutable handoff preparation,
+  external report-byte verification, findings/attestation admission, and
+  read-only release preflight.
+- [x] Rehearse a fresh Localnet publication from a 3/5 multisig, including
+  explicit 1/2/3-vote threshold assertions, admin state restoration, and small
+  APT/FA Treasury payouts.
+- [ ] Accrue a real Meme Launch protocol fee on Localnet and archive a
+  multisig `claim-protocol-fee` execution and balance reconciliation.
 - [ ] Publish the audited Devnet canary from a 3/5 multisig and archive the
   proposal payload hashes, approvals, execution hashes, and reconciliation.
 

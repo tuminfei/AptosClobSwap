@@ -4,6 +4,38 @@ Status: **READY FOR EXTERNAL REVIEW**. This document and its automated gates
 prepare a stable review target; they do not constitute an independent security
 audit or production approval.
 
+## Unified Devnet Audit Command
+
+The host-side wrapper keeps audit preparation separate from independent
+approval while providing one fail-closed entry point:
+
+```bash
+scripts/devnet-audit.sh prepare
+```
+
+Use `--install` when `offchain/node_modules` is absent. The command builds the
+clean Move audit manifest, validates the threat model, creates the immutable
+auditor handoff, and verifies every inventoried byte. It prints the exact
+read-only directory that must be sent to the independent auditor.
+
+After the auditor returns a finalized report, findings register, and approved
+attestation, place the real report in protected storage and verify its actual
+bytes and every release binding. The path below is an example and must be
+replaced with the file returned by the independent auditor:
+
+```bash
+scripts/devnet-audit.sh verify \
+  --report /secure/reviews/meme-v2-final-audit.pdf
+```
+
+`verify` checks the report SHA-256 against both external JSON records, validates
+closed findings, runs immutable-handoff and canary admission checks, then runs
+`devnet-release.sh --preflight-only`. A successful online verification writes
+`.audit/devnet-audit-verification.json` and prints the exact release command.
+`--offline-only` omits Devnet RPC/ABI checks and therefore never marks the
+release ready. The wrapper cannot populate or sign an auditor decision, read a
+Publisher key, submit a transaction, or skip audit admission.
+
 ## Freeze The Review Target
 
 The complete `AptosClobSwap` Move package is in scope. Meme V2 uses

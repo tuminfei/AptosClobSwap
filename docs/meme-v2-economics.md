@@ -26,6 +26,41 @@ npm run simulate:meme-v2-economics -- \
   --output /absolute/path/to/candidate-report.json
 ```
 
+## Create The Template On Devnet
+
+After the latest combined package is published and Meme V2 is initialized,
+preview the Economic Template operation without submitting transactions:
+
+```bash
+./scripts/devnet-create-economic-template.sh
+```
+
+The script validates the economic simulation, Devnet chain and imported ABIs,
+the deployed `meme_config` ABI, publisher/admin profile identity, gas balance,
+closed global creation switch, and whether Template ID `1` already exists. It
+prints the exact confirmation needed for write mode:
+
+```bash
+./scripts/devnet-create-economic-template.sh \
+  --apply \
+  --confirm create-economic-template:1
+```
+
+Replacing an existing Template ID is intentionally separate:
+
+```bash
+./scripts/devnet-create-economic-template.sh \
+  --replace \
+  --apply \
+  --confirm replace-economic-template:1
+```
+
+Write mode uses three transactions: save the Launch Template disabled, save
+the Graduation Template, then enable the Launch Template. A failure before the
+last transaction therefore leaves the new economics unavailable for launch.
+Global Meme creation remains closed. The script writes the deterministic
+simulation and private-key-free deployment evidence under `.devnet/`.
+
 ## Frozen Inputs
 
 | Parameter | Atomic value | Human interpretation |

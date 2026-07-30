@@ -127,3 +127,23 @@ export function useMemeTrades(apiBase: string, launchId: string) {
     retry: 1,
   });
 }
+
+export function useMemeCandles(apiBase: string, launchId: string, interval: string) {
+  return useQuery({
+    queryKey: ["meme-candles", apiBase, launchId, interval],
+    queryFn: () => api.memeCandles(apiBase, launchId, interval),
+    enabled: Boolean(launchId),
+    refetchInterval: 10_000,
+    retry: 1,
+  });
+}
+
+export function useMemeMarketStats(apiBase: string, launchId: string) {
+  return useQuery({
+    queryKey: ["meme-market-stats", apiBase, launchId],
+    queryFn: () => api.memeMarketStats(apiBase, launchId),
+    enabled: Boolean(launchId),
+    refetchInterval: 10_000,
+    retry: 1,
+  });
+}

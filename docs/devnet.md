@@ -1,5 +1,8 @@
 # Devnet Deployment Guide
 
+For the complete Localnet and Devnet script catalog, safety classification, and
+command examples, see `docs/scripts.md`.
+
 ## Network status
 
 Last checked: 2026-07-24
@@ -27,9 +30,23 @@ The write command creates or reuses the isolated profile, publishes the
 combined Package, initializes Meme V2 with the restricted template, verifies
 the complete deployment, and keeps global Meme creation closed.
 
+For Devnet integration testing before the independent report is available, use
+the explicit unaudited path:
+
+```bash
+./scripts/devnet-release.sh --skip-audit
+```
+
+This skips only independent-audit admission. Dependency ABI checks, Move
+compile/tests, publisher checks, initialization, creation-closed policy, and
+post-deployment verification still run. The deployment JSON is marked
+`releaseMode: "devnet-unaudited"` and `auditSkipped: true`; it is not eligible
+for Mainnet promotion or audit-approved release claims.
+
 The deployment command then performs these steps:
 
-1. Rechecks independent-audit admission, Devnet chain ID, and dependency ABIs.
+1. Rechecks independent-audit admission unless explicitly skipped, plus the
+   Devnet chain ID and dependency ABIs.
 2. Creates an isolated Aptos CLI profile under `.devnet/deployer/` when needed.
 3. Requests Devnet APT from the configured Faucet and checks the gas balance.
 4. Compiles and runs all Move tests with the publisher named address.
@@ -38,9 +55,11 @@ The deployment command then performs these steps:
 7. Verifies the on-chain template and confirms Meme creation remains closed.
 8. Writes the unified `.devnet/deployment.json` for the API and frontend.
 
-`MV2-904` and `MV2-905` are genuine external prerequisites. Until the auditor
-replaces the placeholder attestation/findings and signs the frozen source
-bundle, both preflight and write publication intentionally fail closed.
+`MV2-904` and `MV2-905` remain genuine prerequisites for an audited release.
+Until the auditor replaces the placeholder attestation/findings and signs the
+frozen source bundle, the default preflight and write publication fail closed.
+`--skip-audit` is an explicit Devnet test exception and is recorded in public
+deployment metadata.
 
 The generated `.devnet/` directory is ignored by Git because its profile contains a private key. Never expose this directory through the frontend, commit it, or copy it into logs. The initializer applies mode `0700` to the profile directory and mode `0600` to the CLI config and environment file.
 
@@ -125,7 +144,53 @@ The script accepts these environment overrides:
 
 Run `./scripts/devnet-release.sh --help` for the canonical workflow.
 `devnet-init.sh` and `devnet-deploy.sh` remain lower-level operational tools;
-write-mode `devnet-deploy.sh` still enforces the same audit admission.
+write-mode `devnet-deploy.sh` enforces the same audit admission by default.
+
+## Create An Economic Template
+
+After publishing the latest combined package, validate and preview the governed
+`economic-model-v1` Template ID `1`:
+
+```bash
+./scripts/devnet-create-economic-template.sh
+```
+
+The preview submits no transaction and prints the exact `--confirm` value.
+Apply only after reviewing the simulation and on-chain target:
+
+```bash
+./scripts/devnet-create-economic-template.sh \
+  --apply \
+  --confirm create-economic-template:1
+```
+
+Use `--replace` with `replace-economic-template:1` only for a deliberate update
+to an existing ID. The operation never enables global Meme creation. See
+`docs/meme-v2-economics.md` for parameters, simulation, guarded ordering, and
+evidence.
+
+After reviewing the enabled Economic Template and graduation configuration,
+preview the separate global creation admission:
+
+```bash
+./scripts/devnet-enable-meme-creation.sh
+```
+
+The preview checks the exact Devnet chain, administrator Profile, Template ID
+`1`, Graduation Template, and Controller Adapter authorization. It submits no
+transaction and prints the required confirmation. Open creation only after
+reviewing that output:
+
+```bash
+./scripts/devnet-enable-meme-creation.sh \
+  --apply \
+  --confirm enable-meme-creation:1
+```
+
+For a deployment stored outside the default `.devnet` directory, pass the same
+`--deployment`, `--env-file`, `--profile`, `--profile-dir`, and `--rest-url`
+values used by the deployment environment. Multisig deployments must instead
+use `scripts/multisig-build-payload.sh set-creation --enabled true`.
 
 ## Start the application
 

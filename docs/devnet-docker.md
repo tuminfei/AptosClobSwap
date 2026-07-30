@@ -70,10 +70,10 @@ configured.
 
 ## One-command deployment
 
-The complete workflow first requires independent-audit admission, then checks
-the required 0x5/0x7 ABIs, initializes or reuses an isolated Devnet account,
-funds gas, runs Move tests, publishes the combined package, initializes Meme V2
-with creation closed, builds both images, starts Compose, and runs
+By default, the complete workflow first requires independent-audit admission,
+then checks the required 0x5/0x7 ABIs, initializes or reuses an isolated Devnet
+account, funds gas, runs Move tests, publishes the combined package, initializes
+Meme V2 with creation closed, builds both images, starts Compose, and runs
 HTTP/on-chain verification:
 
 ```bash
@@ -86,7 +86,13 @@ Useful options:
 ./scripts/devnet-release.sh --start-docker --no-fund
 ./scripts/devnet-release.sh --start-docker --port 8080
 ./scripts/devnet-release.sh --start-docker --bind 0.0.0.0
+./scripts/devnet-release.sh --skip-audit --start-docker --bind 0.0.0.0 --port 3300
 ```
+
+`--skip-audit` is only for an explicitly unaudited Devnet test deployment. It
+does not skip ABI checks, Move tests, initialization, or deployment
+verification, and the resulting public deployment metadata is marked
+`auditSkipped: true`.
 
 On success:
 

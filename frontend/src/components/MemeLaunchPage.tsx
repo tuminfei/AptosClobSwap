@@ -10,6 +10,7 @@ import { formatUnits, parseUnits } from "../../amount-utils.mjs";
 import {
   useMemeLaunch,
   useMemeLaunches,
+  useMemeMarketStats,
   useMemeQuote,
   useMemeTemplate,
   useMemeTrades,
@@ -18,7 +19,13 @@ import {
 import { shortAddress, tokenMark, tradeTime } from "../lib/format";
 import { useChainWallet } from "../providers/ChainWalletProvider";
 import { useStatus } from "../providers/StatusProvider";
-import type { MemeLaunch, MemeStatus } from "../types";
+import type {
+  MemeLaunch,
+  MemeMarketPeriod,
+  MemeMarketStatsResponse,
+  MemeStatus,
+} from "../types";
+import { MemeCurveChart } from "./MemeCurveChart";
 import { DialogHeading, Modal } from "./Modal";
 
 const statusFilters: Array<{ value: MemeStatus | null; label: string }> = [
@@ -49,6 +56,27 @@ function amount(value: string, decimals: number, precision = 6) {
 function percent(value: string) {
   const bps = BigInt(value);
   return `${bps / 100n}.${(bps % 100n).toString().padStart(2, "0")}%`;
+}
+
+function signedPercent(value: string | null) {
+  if (value == null) return "-";
+  const bps = BigInt(value);
+  const absolute = bps < 0n ? -bps : bps;
+  const prefix = bps > 0n ? "+" : bps < 0n ? "-" : "";
+  return `${prefix}${absolute / 100n}.${(absolute % 100n).toString().padStart(2, "0")}%`;
+}
+
+function changeClass(value: string | null) {
+  if (value == null || value === "0") return "";
+  return BigInt(value) > 0n ? "positive" : "negative";
+}
+
+function launchedAgo(createdAtSecs: string) {
+  const elapsed = Math.max(0, Math.floor(Date.now() / 1_000) - Number(createdAtSecs));
+  if (elapsed < 60) return `${elapsed}s ago`;
+  if (elapsed < 3_600) return `${Math.floor(elapsed / 60)}m ago`;
+  if (elapsed < 86_400) return `${Math.floor(elapsed / 3_600)}h ago`;
+  return `${Math.floor(elapsed / 86_400)}d ago`;
 }
 
 function progressWidth(value: string) {
@@ -183,6 +211,7 @@ function MemeLaunchDetail({
 }) {
   const launchQuery = useMemeLaunch(apiBase, launchId);
   const trades = useMemeTrades(apiBase, launchId);
+  const marketStats = useMemeMarketStats(apiBase, launchId);
   const launch = launchQuery.data;
   if (!launch) return <section className="meme-detail meme-no-selection"><strong>Loading launch #{launchId}</strong></section>;
 
@@ -198,6 +227,9 @@ function MemeLaunchDetail({
         </div>
       </header>
 
+      <MemeMarketTicker launch={launch} stats={marketStats.data} />
+      <MemeCurveChart apiBase={apiBase} launch={launch} stats={marketStats.data} />
+
       <MemeLifecycle launch={launch} />
 
       <div className="meme-progress-panel">
@@ -206,14 +238,7 @@ function MemeLaunchDetail({
         <div><small>{amount(launch.realAptReserve, 8)} APT raised</small><small>{amount(launch.graduationAptThreshold, 8)} APT target</small></div>
       </div>
 
-      <div className="meme-metrics">
-        <Metric label="Curve inventory" value={`${amount(launch.curveTokenReserve, launch.decimals)} ${launch.symbol}`} />
-        <Metric label="Virtual reserve" value={`${amount(launch.virtualAptReserve, 8)} APT`} />
-        <Metric label="Fixed supply" value={`${amount(launch.fixedSupply, launch.decimals)} ${launch.symbol}`} />
-        <Metric label="Curve fee" value={`${Number(launch.curveFeeBps) / 100}%`} />
-        <Metric label="Protocol fees" value={`${amount(launch.protocolFeeBalance, 8)} APT`} />
-        <Metric label="Creator fees" value={`${amount(launch.creatorFeeBalance, 8)} APT`} />
-      </div>
+      <MemeInformation launch={launch} stats={marketStats.data} />
 
       {launch.graduation && <div className="meme-graduation-strip">
         <span>CLOB market <strong>#{launch.graduation.marketId}</strong></span>
@@ -348,6 +373,8 @@ function MemeTradePanel({ apiBase, launch }: { apiBase: string; launch: MemeLaun
         queryClient.invalidateQueries({ queryKey: ["memes", apiBase] }),
         queryClient.invalidateQueries({ queryKey: ["meme", apiBase, launch.launchId] }),
         queryClient.invalidateQueries({ queryKey: ["meme-trades", apiBase, launch.launchId] }),
+        queryClient.invalidateQueries({ queryKey: ["meme-candles", apiBase, launch.launchId] }),
+        queryClient.invalidateQueries({ queryKey: ["meme-market-stats", apiBase, launch.launchId] }),
         queryClient.invalidateQueries({ queryKey: ["wallet-balances", apiBase, wallet.account] }),
       ]);
     } catch (error) {
@@ -470,6 +497,90 @@ function TokenAvatar({ launch, large = false }: { launch: MemeLaunch; large?: bo
   </span>;
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return <div><span>{label}</span><strong>{value}</strong></div>;
+function MemeMarketTicker({
+  launch,
+  stats,
+}: {
+  launch: MemeLaunch;
+  stats?: MemeMarketStatsResponse;
+}) {
+  const daily = stats?.periods["24h"];
+  return <section className="meme-market-ticker" aria-label="Curve market summary">
+    <div className="primary">
+      <span>Curve price</span>
+      <strong>{stats ? amount(stats.currentPriceOctas, stats.priceDecimals, 8) : "-"} <small>APT</small></strong>
+      <i>{stats?.priceSource === "last_trade" ? "Last execution" : "Live curve spot"}</i>
+    </div>
+    <MarketTickerStat label="24h change" value={signedPercent(daily?.changeBps ?? null)} valueClass={changeClass(daily?.changeBps ?? null)} />
+    <MarketTickerStat label="24h volume" value={`${amount(daily?.aptVolume ?? "0", 8, 4)} APT`} />
+    <MarketTickerStat label="Fully diluted value" value={`${amount(stats?.fullyDilutedValueOctas ?? "0", 8, 3)} APT`} />
+    <MarketTickerStat label="Unique traders" value={String(stats?.allTime.traderCount ?? 0)} />
+  </section>;
+}
+
+function MarketTickerStat({
+  label,
+  value,
+  valueClass = "",
+}: {
+  label: string;
+  value: string;
+  valueClass?: string;
+}) {
+  return <div><span>{label}</span><strong className={valueClass}>{value}</strong></div>;
+}
+
+function MemeInformation({
+  launch,
+  stats,
+}: {
+  launch: MemeLaunch;
+  stats?: MemeMarketStatsResponse;
+}) {
+  return <div className="meme-info-grid">
+    <section className="meme-info-card">
+      <div className="meme-info-heading"><div><h3>Market information</h3><span>Execution-derived curve analytics</span></div><i>LIVE</i></div>
+      <div className="meme-period-grid">
+        {(["5m", "1h", "4h", "24h"] as const).map((window) =>
+          <MemePeriod key={window} window={window} period={stats?.periods[window]} />)}
+      </div>
+      <div className="meme-stat-grid">
+        <MarketTickerStat label="All-time volume" value={`${amount(stats?.allTime.aptVolume ?? "0", 8, 4)} APT`} />
+        <MarketTickerStat label="Curve trades" value={String(stats?.allTime.tradeCount ?? 0)} />
+        <MarketTickerStat label="Tokens traded" value={`${amount(stats?.allTime.tokenVolume ?? "0", launch.decimals, 3)} ${launch.symbol}`} />
+        <MarketTickerStat label="Sold from curve" value={percent(stats?.soldBps ?? "0")} />
+      </div>
+    </section>
+
+    <section className="meme-info-card">
+      <div className="meme-info-heading"><div><h3>Project overview</h3><span>On-chain launch configuration</span></div><i>#{launch.launchId}</i></div>
+      <div className="meme-project-summary">
+        <p>{launch.name} is a fixed-supply Aptos meme asset trading on an automated launch curve before atomic graduation into the CLOB.</p>
+      </div>
+      <dl className="meme-project-data">
+        <div><dt>Fixed supply</dt><dd>{amount(launch.fixedSupply, launch.decimals)} {launch.symbol}</dd></div>
+        <div><dt>Curve inventory</dt><dd>{amount(launch.curveTokenReserve, launch.decimals)} {launch.symbol}</dd></div>
+        <div><dt>Curve fee</dt><dd>{Number(launch.curveFeeBps) / 100}%</dd></div>
+        <div><dt>Created</dt><dd>{launchedAgo(launch.createdAtSecs)}</dd></div>
+        <div><dt>Creator</dt><dd title={launch.creator}>{shortAddress(launch.creator)}</dd></div>
+        <div><dt>Economic template</dt><dd>#{launch.templateId}</dd></div>
+        <div><dt>Protocol fees</dt><dd>{amount(launch.protocolFeeBalance, 8)} APT</dd></div>
+        <div><dt>Creator fees</dt><dd>{amount(launch.creatorFeeBalance, 8)} APT</dd></div>
+      </dl>
+    </section>
+  </div>;
+}
+
+function MemePeriod({
+  window,
+  period,
+}: {
+  window: string;
+  period?: MemeMarketPeriod;
+}) {
+  return <div>
+    <span>{window}</span>
+    <strong className={changeClass(period?.changeBps ?? null)}>{signedPercent(period?.changeBps ?? null)}</strong>
+    <small>{period?.tradeCount ?? 0} trades · {period?.traderCount ?? 0} traders</small>
+  </div>;
 }

@@ -106,7 +106,95 @@ export MULTISIG="0x..."
 
 ## 4. 由多签首次发布合约
 
-### 4.1 发布前门禁
+### 4.1 推荐的脚本化流程
+
+项目提供两个不托管 Owner 私钥的辅助脚本：
+
+- `scripts/multisig-build-payload.sh` 生成 Package、管理员或 Treasury
+  Entry Function Payload，并输出绑定 network、chain ID、Git commit 和
+  Payload SHA-256 的 Manifest。
+- `scripts/multisig-proposal.sh` 从 Manifest 执行单个 Owner 的
+  `propose`、`verify`、`approve` 或 `execute` 操作。
+
+Payload 和 Manifest 默认放在 Git 忽略的 `.multisig/`。首先构建 Package
+发布 Payload：
+
+```bash
+scripts/multisig-build-payload.sh package \
+  --network devnet \
+  --multisig-address "$MULTISIG" \
+  --output .multisig/package-publish.json
+```
+
+脚本默认拒绝从 dirty worktree 构建治理发布 Payload。只有 Localnet 临时演练
+可以显式增加 `--allow-dirty`；正式 Devnet 发布必须使用已审核 commit。
+
+Owner 1 先预览提案命令：
+
+```bash
+scripts/multisig-proposal.sh propose \
+  --manifest .multisig/package-publish.manifest.json \
+  --profile owner-1 \
+  --profile-dir /secure/owner-1
+```
+
+预览确认后增加 `--submit` 创建提案。Owner 2 和 Owner 3 必须在各自独立设备运行
+approve；脚本会先执行 `verify-proposal`，验证失败时不会提交批准：
+
+```bash
+scripts/multisig-proposal.sh approve \
+  --manifest .multisig/package-publish.manifest.json \
+  --sequence "$PROPOSAL_SEQUENCE" \
+  --profile owner-2 \
+  --profile-dir /secure/owner-2 \
+  --submit
+```
+
+达到门槛后先预览，再执行：
+
+```bash
+scripts/multisig-proposal.sh execute \
+  --manifest .multisig/package-publish.manifest.json \
+  --sequence "$PROPOSAL_SEQUENCE" \
+  --profile owner-1 \
+  --profile-dir /secure/owner-1 \
+  --submit
+```
+
+执行脚本会确认 Manifest 哈希、endpoint chain ID、链上 Payload、队首序号和
+`0x1::multisig_account::can_be_executed`。脚本一次只处理一个 Owner 操作，
+不会自动收集多个 Owner 私钥或自动凑齐 quorum。默认不传 `--submit` 时只打印
+命令，不访问 Owner Profile，也不提交交易。
+
+### 4.2 Localnet 一键演练
+
+在 Devnet 操作前，使用一条命令执行可重复的 3/5 全流程演练：
+
+```bash
+scripts/multisig-localnet-rehearsal.sh
+```
+
+脚本会启动或复用 Localnet，在 `.localnet/multisig-rehearsal-<UTC>/` 创建 5 个
+隔离测试 Owner，并依次执行：
+
+1. 创建 Aptos 原生 3/5 多签；
+2. 由多签地址首次发布完整 Move Package；
+3. 开启 Meme 创建开关，验证管理员权限；
+4. 从多签 Treasury 转出小额 APT；
+5. 仅在 Localnet 领取 tBASE/tQUOTE，再转出小额 FA；
+6. 将 Meme 创建开关恢复为关闭。
+
+每个提案都断言 1 票和 2 票不可执行、3 票才可执行。成功后生成
+`.localnet/multisig-rehearsal-<UTC>/evidence.json`，记录 Owner 公共地址、
+多签地址、提案序号、Payload SHA-256、交易哈希和余额前后值，不记录私钥。
+`.localnet/multisig-rehearsal-latest` 指向最近一次演练目录。
+
+Owner 使用确定性的本地测试密钥，绝不能在 Devnet、Testnet 或 Mainnet
+复用。`claim-test-assets` Payload 也会在构建阶段拒绝非 Localnet 网络。
+已有 Localnet 时可传 `--no-start`；需要在构建发布 Payload 前运行 Move 测试时
+传 `--run-move-tests`。
+
+### 4.3 发布前门禁
 
 多签不会绕过项目现有发布门禁。提交提案前仍需：
 
@@ -120,7 +208,7 @@ export MULTISIG="0x..."
 经过多签审批。多签发布应使用本节的离线 Payload 流程；后续可将它封装为独立的
 `multisig-release` 脚本。
 
-### 4.2 构建发布 Payload
+### 4.3 手动构建发布 Payload
 
 两个命名地址必须都指向多签地址：
 
@@ -150,7 +238,7 @@ shasum -a 256 .multisig/publish.json
 Payload 限制，再改用 `--store-hash-only` 和携带原始 Payload 的执行流程；两种
 模式不能在同一提案中混用。
 
-### 4.3 创建、校验和批准提案
+### 4.4 手动创建、校验和批准提案
 
 Owner 1 创建提案。创建者会自动产生第一个批准：
 
@@ -219,7 +307,7 @@ aptos multisig execute \
 再次确认当前待执行序号。执行后记录外层交易哈希、Package 地址、ledger version
 和 Payload SHA-256。
 
-### 4.4 发布后初始化
+### 4.5 发布后初始化
 
 发布后依次验证所有模块 ABI 和管理员地址。然后用新的多签提案执行必要的管理
 操作，例如授权 Meme Controller 调用 CLOB Adapter：
@@ -283,6 +371,16 @@ Meme 协议费按 Launch 独立记账。多签可将某个 Launch 的协议费�
 Primary Fungible Store：
 
 ```bash
+scripts/multisig-build-payload.sh claim-protocol-fee \
+  --network devnet \
+  --multisig-address "$MULTISIG" \
+  --launch-id "$LAUNCH_ID" \
+  --output ".multisig/claim-launch-$LAUNCH_ID.json"
+```
+
+也可以使用底层 Aptos CLI 直接创建提案：
+
+```bash
 aptos multisig create-transaction \
   --profile owner-1 \
   --url "$REST_URL" \
@@ -314,6 +412,18 @@ aptos multisig create-transaction \
 APT 使用 Framework 的 `0x1::aptos_account::transfer`：
 
 ```bash
+scripts/multisig-build-payload.sh transfer-apt \
+  --network devnet \
+  --multisig-address "$MULTISIG" \
+  --recipient "$RECIPIENT" \
+  --amount "$AMOUNT_OCTAS" \
+  --output .multisig/treasury-apt-transfer.json
+```
+
+生成并由所有审批人复核 Manifest 后，再通过 `multisig-proposal.sh` 分别执行
+propose、approve 和 execute。对应的底层 Aptos CLI 命令是：
+
+```bash
 aptos multisig create-transaction \
   --profile owner-1 \
   --url "$REST_URL" \
@@ -329,6 +439,18 @@ aptos multisig create-transaction \
 ### 8.2 Fungible Asset 支出
 
 普通 FA 使用 Metadata Object 地址：
+
+```bash
+scripts/multisig-build-payload.sh transfer-fa \
+  --network devnet \
+  --multisig-address "$MULTISIG" \
+  --metadata "$FA_METADATA" \
+  --recipient "$RECIPIENT" \
+  --amount "$RAW_AMOUNT" \
+  --output .multisig/treasury-fa-transfer.json
+```
+
+对应的底层 Aptos CLI 命令是：
 
 ```bash
 aptos multisig create-transaction \
@@ -408,10 +530,13 @@ flowchart LR
 
 - 当前发布脚本仍是单签发布流程；
 - 当前已发布地址不会自动获得多签控制；
+- 多签 Payload、逐 Owner 提案脚本和 Localnet 一键演练脚本已经可用；
+- Localnet 已真实验证 3/5 Package 发布、管理员操作、小额 APT/FA 支出以及
+  每个提案的门槛状态；
+- Meme 协议费领取仍需先在测试 Launch 中产生可领取费用，再补充链上演练证据；
 - 生产启用前仍需独立安全审计；
-- 下一步应先在全新 Localnet 演练 3/5 发布、协议费领取和小额 APT/FA 支出；
 - 演练通过后，在全新 Devnet 多签地址执行受限 Canary；
-- 最后再为构建 Payload、生成审批记录和发布后验证增加自动化脚本。
+- 最后再将演练结果、审批记录和发布后验证固化为发布证据。
 
 参考：
 

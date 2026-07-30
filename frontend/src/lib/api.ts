@@ -6,9 +6,11 @@ import type {
   DepthResponse,
   Market,
   MemeCurveQuote,
+  MemeCandlesResponse,
   MemeLaunch,
   MemeLaunchListResponse,
   MemeStatus,
+  MemeMarketStatsResponse,
   MemeTemplate,
   MemeTradesResponse,
   OrdersResponse,
@@ -68,4 +70,8 @@ export const api = {
   },
   memeTrades: (base: string, launchId: string) =>
     fetchJson<MemeTradesResponse>(`${base}/v1/memes/${launchId}/trades?limit=100`),
+  memeCandles: (base: string, launchId: string, interval: string) =>
+    fetchJson<MemeCandlesResponse>(`${base}/v1/memes/${launchId}/candles?interval=${interval}&limit=160`),
+  memeMarketStats: (base: string, launchId: string) =>
+    fetchJson<MemeMarketStatsResponse>(`${base}/v1/memes/${launchId}/market-stats`),
 };

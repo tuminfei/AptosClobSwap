@@ -30,6 +30,7 @@ AUDIT_FINDINGS_FILE="${APTOS_DEVNET_AUDIT_FINDINGS:-$PROJECT_DIR/.release/meme-v
 AUDIT_HANDOFF_ROOT="${APTOS_DEVNET_AUDIT_HANDOFF_ROOT:-$PROJECT_DIR/.audit/handoff}"
 FUND_ACCOUNT=1
 CHECK_ONLY=0
+SKIP_AUDIT=0
 
 usage() {
   cat <<'EOF'
@@ -40,6 +41,7 @@ Usage:
 
 Options:
   --check-only               Check Devnet chain ID and required 0x5/0x7 ABIs only
+  --skip-audit               DANGER: skip audit admission for Devnet publication
   --profile <name>           Aptos CLI profile (default: aptos-clob-swap-devnet)
   --profile-dir <path>       Directory containing .aptos/config.yaml
   --private-key-file <path>  Import a private key when creating a new profile
@@ -70,6 +72,7 @@ EOF
 while (($# > 0)); do
   case "$1" in
     --check-only) CHECK_ONLY=1; shift ;;
+    --skip-audit) SKIP_AUDIT=1; shift ;;
     --profile) PROFILE="${2:?Missing value for --profile}"; shift 2 ;;
     --profile-dir) PROFILE_DIR="${2:?Missing value for --profile-dir}"; shift 2 ;;
     --private-key-file) PRIVATE_KEY_FILE="${2:?Missing value for --private-key-file}"; shift 2 ;;
@@ -86,6 +89,11 @@ while (($# > 0)); do
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ "$CHECK_ONLY" == "1" && "$SKIP_AUDIT" == "1" ]]; then
+  echo "--skip-audit is not applicable with --check-only." >&2
+  exit 2
+fi
 
 REST_URL="${REST_URL%/}"
 FAUCET_URL="${FAUCET_URL%/}"
@@ -109,23 +117,27 @@ require_command jq
 require_command node
 
 if [[ "$CHECK_ONLY" == "0" ]]; then
-  echo "Checking offline Meme V2 Devnet release admission..."
-  admission_command=(
-    node "$PROJECT_DIR/offchain/scripts/check-meme-v2-canary-admission.js"
-    --project-dir "$PROJECT_DIR"
-    --canary-config "$CANARY_CONFIG_FILE"
-    --audit-manifest "$AUDIT_MANIFEST_FILE"
-    --audit-attestation "$AUDIT_ATTESTATION_FILE"
-    --audit-findings "$AUDIT_FINDINGS_FILE"
-    --audit-handoff-root "$AUDIT_HANDOFF_ROOT"
-    --json
-  )
-  if ! admission_report="$("${admission_command[@]}")"; then
-    if [[ -n "$admission_report" ]]; then
-      printf '%s\n' "$admission_report" >&2
+  if [[ "$SKIP_AUDIT" == "1" ]]; then
+    echo "WARNING: publishing an unaudited Devnet package (--skip-audit)." >&2
+  else
+    echo "Checking offline Meme V2 Devnet release admission..."
+    admission_command=(
+      node "$PROJECT_DIR/offchain/scripts/check-meme-v2-canary-admission.js"
+      --project-dir "$PROJECT_DIR"
+      --canary-config "$CANARY_CONFIG_FILE"
+      --audit-manifest "$AUDIT_MANIFEST_FILE"
+      --audit-attestation "$AUDIT_ATTESTATION_FILE"
+      --audit-findings "$AUDIT_FINDINGS_FILE"
+      --audit-handoff-root "$AUDIT_HANDOFF_ROOT"
+      --json
+    )
+    if ! admission_report="$("${admission_command[@]}")"; then
+      if [[ -n "$admission_report" ]]; then
+        printf '%s\n' "$admission_report" >&2
+      fi
+      echo "Devnet publication blocked before network, profile, or signer access." >&2
+      exit 1
     fi
-    echo "Devnet publication blocked before network, profile, or signer access." >&2
-    exit 1
   fi
 fi
 
@@ -285,6 +297,7 @@ jq -n \
   --arg ledgerVersion "$ledger_version" \
   --arg marketCount "$market_count" \
   --argjson chainId "$DEVNET_CHAIN_ID" \
+  --argjson auditSkipped "$([[ "$SKIP_AUDIT" == "1" ]] && echo true || echo false)" \
   '{
     configured: true,
     network: "devnet",
@@ -294,6 +307,7 @@ jq -n \
     chainId: $chainId,
     ledgerVersion: $ledgerVersion,
     profile: $profile,
+    auditSkipped: $auditSkipped,
     marketCount: $marketCount,
     markets: []
   }' >"$deployment_tmp"
@@ -303,5 +317,6 @@ echo "Devnet deployment is ready."
 echo "  Module address: $publisher_address"
 echo "  Publisher APT balance: $apt_balance octas"
 echo "  Existing markets: $market_count"
+echo "  Audit skipped: $([[ "$SKIP_AUDIT" == "1" ]] && echo true || echo false)"
 echo "  Deployment config: $DEPLOYMENT_FILE"
 echo "  Explorer: https://explorer.aptoslabs.com/account/$publisher_address?network=devnet"

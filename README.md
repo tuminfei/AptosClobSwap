@@ -406,15 +406,29 @@ All chain-sized integers in the API are decimal strings. `NODE_API_KEY`/`APTOS_A
 - `docs/bot.md`: shared Bot architecture, CLOB liquidity testing, and automated
   Meme launch/trade/graduation rotation.
 - `docs/local-development.md`: one-command Localnet deployment and startup.
+- `docs/scripts.md`: Localnet and Devnet script catalog, safe workflows, command
+  examples, and write-operation boundaries.
 - `scripts/create-test-market.sh`: interactive and batch Token/APT market creation for multi-market testing.
 - `scripts/localnet-release.sh`: publish and verify the complete detached Localnet stack.
 - `scripts/devnet-init.sh`: secure Devnet profile creation, public-address output, Faucet funding, and balance verification.
-- `scripts/devnet-deploy.sh`: low-level Devnet publication with mandatory offline audit admission.
-- `scripts/devnet-release.sh`: canonical audited Devnet publication, Meme initialization, verification, and optional runtime startup.
+- `scripts/devnet-deploy.sh`: low-level Devnet publication with default offline audit admission and an explicit unaudited test override.
+- `scripts/devnet-release.sh`: canonical Devnet publication, Meme initialization, verification, and optional runtime startup.
+- `scripts/devnet-create-economic-template.sh`: simulate, preview, create or explicitly replace a governed Meme Economic Template on Devnet.
+- `scripts/devnet-enable-meme-creation.sh`: preview admission checks and explicitly enable global Meme creation on Devnet.
 - `scripts/devnet-start.sh`: validate and start an existing Devnet deployment with the combined API and frontend.
 - `scripts/devnet-docker-start.sh`: start separate frontend/backend containers from an existing deployment.
 - `scripts/devnet-docker-stop.sh`: stop Docker services and optionally remove Bot state.
 - `scripts/devnet-docker-verify.sh`: verify the application, chain ID, CLOB/Meme modules, safety switches, and market discovery.
+- `scripts/devnet-audit.sh`: prepare the immutable external-auditor handoff and
+  verify final report bytes, findings, attestation, canary admission, and the
+  read-only Devnet release preflight.
+- `scripts/multisig-build-payload.sh`: build chain-bound Package, admin, and
+  Treasury payload manifests without accessing Owner keys.
+- `scripts/multisig-proposal.sh`: preview or submit one independently verified
+  Owner propose/verify/approve/execute operation.
+- `scripts/multisig-localnet-rehearsal.sh`: create an isolated native 3/5
+  multisig and verify package publication, admin quorum, APT/FA Treasury
+  transfers, state restoration, and private-key-free evidence on Localnet.
 - `offchain/`: Node.js read API, durable SQLite CLOB/Meme projections, BigInt
   quote/depth engine, verified backup/restore CLI, Bot, OpenAPI file, and
   PostgreSQL scale-out schema.
@@ -502,9 +516,22 @@ publish the combined package and initialize Meme V2 with creation closed:
 ./scripts/devnet-release.sh
 ```
 
+For an explicitly unaudited Devnet test deployment, bypass only the independent
+audit admission:
+
+```bash
+./scripts/devnet-release.sh --skip-audit
+```
+
+This still checks Devnet ABIs, compiles and tests Move, initializes Meme V2
+with creation closed, and verifies the deployment. The generated deployment
+metadata records `releaseMode: "devnet-unaudited"` and `auditSkipped: true`.
+Never promote or describe this build as audit-approved.
+
 Add `--start-host` for the host runtime or `--start-docker --port 3300
 --bind 0.0.0.0` for Docker Compose. The low-level write-mode
-`devnet-deploy.sh` enforces the same audit admission and cannot bypass it.
+`devnet-deploy.sh` enforces the same default admission and accepts the same
+explicit Devnet-only override.
 
 See `docs/devnet.md` for profile management, Faucet funding, frontend startup,
 market creation, and post-deployment verification.
@@ -515,6 +542,16 @@ Publish the contract on Devnet and run frontend/backend in Docker:
 cp .env.devnet.example .env.devnet
 export NODE_API_KEY="<optional provider API key>"
 ./scripts/devnet-release.sh --start-docker --bind 0.0.0.0 --port 3300
+```
+
+To publish an unaudited Devnet test build and start Docker in one command:
+
+```bash
+./scripts/devnet-release.sh \
+  --skip-audit \
+  --start-docker \
+  --bind 0.0.0.0 \
+  --port 3300
 ```
 
 The publisher private key remains in the ignored host profile. The Docker

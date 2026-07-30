@@ -18,6 +18,7 @@ CHECK_ONLY=0
 SKIP_TESTS=0
 SKIP_PUBLISH=0
 CANARY=0
+SKIP_AUDIT=0
 AUDIT_MANIFEST_FILE="$CLOB_DIR/.audit/meme-v2-security-manifest.json"
 AUDIT_ATTESTATION_FILE="$CLOB_DIR/.release/meme-v2-audit-attestation.json"
 AUDIT_FINDINGS_FILE="$CLOB_DIR/.release/meme-v2-audit-findings.json"
@@ -51,6 +52,7 @@ Options:
   --deployment <path>        Output public deployment JSON
   --enable-creation          Enable creation only after every gate passes
   --canary                  Enforce the restricted Devnet canary policy
+  --skip-audit              DANGER: skip audit admission for a Devnet canary
   --audit-manifest <path>   Clean Move audit manifest for canary admission
   --audit-attestation <p>   Independent audit attestation for canary admission
   --audit-findings <path>   Final itemized audit findings register
@@ -88,6 +90,7 @@ while (($# > 0)); do
     --deployment) DEPLOYMENT_FILE="${2:?Missing value for --deployment}"; shift 2 ;;
     --enable-creation) ENABLE_CREATION=1; shift ;;
     --canary) CANARY=1; shift ;;
+    --skip-audit) SKIP_AUDIT=1; shift ;;
     --audit-manifest) AUDIT_MANIFEST_FILE="${2:?Missing value for --audit-manifest}"; shift 2 ;;
     --audit-attestation) AUDIT_ATTESTATION_FILE="${2:?Missing value for --audit-attestation}"; shift 2 ;;
     --audit-findings) AUDIT_FINDINGS_FILE="${2:?Missing value for --audit-findings}"; shift 2 ;;
@@ -124,6 +127,15 @@ case "$NETWORK" in
 esac
 REST_URL="${REST_URL%/}"
 
+if [[ "$SKIP_AUDIT" == "1" && ("$NETWORK" != "devnet" || "$CANARY" != "1") ]]; then
+  echo "--skip-audit is supported only with --network devnet --canary." >&2
+  exit 2
+fi
+if [[ "$SKIP_AUDIT" == "1" && "$CHECK_ONLY" == "1" ]]; then
+  echo "--skip-audit is not applicable with --check-only." >&2
+  exit 2
+fi
+
 require_command() {
   command -v "$1" >/dev/null 2>&1 || {
     echo "Required command not found: $1" >&2
@@ -151,7 +163,9 @@ if [[ "$CANARY" == "1" ]]; then
     --config "$CONFIG_FILE" --json)"
   CANARY_POLICY="$(jq -r '.policy' <<<"$canary_report")"
   CANARY_CONFIG_SHA256="$(jq -r '.configSha256' <<<"$canary_report")"
-  if [[ "$CHECK_ONLY" == "0" ]]; then
+  if [[ "$CHECK_ONLY" == "0" && "$SKIP_AUDIT" == "1" ]]; then
+    echo "WARNING: initializing an unaudited Devnet Meme canary (--skip-audit)." >&2
+  elif [[ "$CHECK_ONLY" == "0" ]]; then
     admission_command=(
       node "$CLOB_DIR/offchain/scripts/check-meme-v2-canary-admission.js"
       --project-dir "$CLOB_DIR"
@@ -471,6 +485,12 @@ mkdir -p "$(dirname "$DEPLOYMENT_FILE")"
 deployment_tmp="$DEPLOYMENT_FILE.tmp"
 ledger_info="$(curl -fsS --max-time 15 "$REST_URL")"
 ledger_version="$(jq -r '.ledger_version' <<<"$ledger_info")"
+deployment_mode="standard"
+if [[ "$CANARY" == "1" && "$SKIP_AUDIT" == "1" ]]; then
+  deployment_mode="devnet-canary-unaudited"
+elif [[ "$CANARY" == "1" ]]; then
+  deployment_mode="devnet-canary"
+fi
 jq -n \
   --arg network "$NETWORK" \
   --arg restUrl "$REST_URL" \
@@ -479,12 +499,13 @@ jq -n \
   --arg memeAddress "$MEME_ADDRESS" \
   --arg controllerAddress "$controller_address" \
   --arg templateId "$template_id" \
-  --arg deploymentMode "$([[ "$CANARY" == "1" ]] && echo devnet-canary || echo standard)" \
+  --arg deploymentMode "$deployment_mode" \
   --arg canaryPolicy "$CANARY_POLICY" \
   --arg canaryConfigSha256 "$CANARY_CONFIG_SHA256" \
   --arg ledgerVersion "$ledger_version" \
   --argjson chainId "$chain_id" \
   --argjson creationEnabled "$([[ "$ENABLE_CREATION" == "1" ]] && echo true || echo false)" \
+  --argjson auditSkipped "$([[ "$SKIP_AUDIT" == "1" ]] && echo true || echo false)" \
   '{
     configured: true,
     network: $network,
@@ -500,6 +521,7 @@ jq -n \
     controllerAddress: $controllerAddress,
     templateId: $templateId,
     deploymentMode: $deploymentMode,
+    auditSkipped: $auditSkipped,
     canaryPolicy: (if $canaryPolicy == "" then null else $canaryPolicy end),
     canaryConfigSha256: (if $canaryConfigSha256 == "" then null else $canaryConfigSha256 end),
     creationEnabled: $creationEnabled
@@ -510,6 +532,7 @@ echo "Meme Launch V2 deployment is ready."
 echo "  Package address: $CLOB_ADDRESS"
 echo "  Controller address: $controller_address"
 echo "  Creation enabled: $([[ "$ENABLE_CREATION" == "1" ]] && echo true || echo false)"
+echo "  Audit skipped: $([[ "$SKIP_AUDIT" == "1" ]] && echo true || echo false)"
 if [[ "$CANARY" == "1" ]]; then
   echo "  Canary policy: $CANARY_POLICY"
   echo "  Canary config SHA-256: $CANARY_CONFIG_SHA256"

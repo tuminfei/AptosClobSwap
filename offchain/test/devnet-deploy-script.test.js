@@ -75,7 +75,7 @@ test("rejects a non-Devnet chain before dependency or profile work", async (cont
   assert.doesNotMatch(result.stdout, /dependency check/);
 });
 
-test("enforces offline audit admission before Devnet network or signer access", async () => {
+test("enforces audit admission by default before Devnet network or signer access", async () => {
   const source = await readFile(script, "utf8");
   const admission = source.indexOf("check-meme-v2-canary-admission.js");
   const network = source.indexOf('ledger_info="$(curl');
@@ -87,4 +87,17 @@ test("enforces offline audit admission before Devnet network or signer access", 
   assert.ok(admission < profile);
   assert.ok(admission < publish);
   assert.match(source, /Devnet publication blocked before network, profile, or signer access/);
+  assert.match(source, /SKIP_AUDIT.*== "1"/);
+  assert.match(source, /auditSkipped: \$auditSkipped/);
+});
+
+test("documents the explicit unaudited Devnet publication flag", async () => {
+  const help = await runScript(["--help"]);
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--skip-audit/);
+  assert.match(help.stdout, /DANGER/);
+
+  const incompatible = await runScript(["--check-only", "--skip-audit"]);
+  assert.equal(incompatible.status, 2);
+  assert.match(incompatible.stderr, /not applicable with --check-only/);
 });

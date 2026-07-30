@@ -17,6 +17,7 @@ AUDIT_HANDOFF_ROOT="${APTOS_DEVNET_AUDIT_HANDOFF_ROOT:-$PROJECT_DIR/.audit/hando
 
 FUND_ACCOUNT=1
 PREFLIGHT_ONLY=0
+SKIP_AUDIT=0
 START_MODE="none"
 INSTALL_MODE=""
 PORT_VALUE=""
@@ -32,6 +33,7 @@ Usage:
 
 Options:
   --preflight-only          Run offline audit admission and Devnet ABI checks
+  --skip-audit              DANGER: publish an explicitly unaudited Devnet build
   --no-fund                 Do not request Faucet APT for the publisher
   --start-host              Start the API/frontend on the host after publication
   --start-docker            Start frontend/backend with Docker Compose
@@ -51,15 +53,18 @@ Options:
   --audit-handoff-root <p> Root containing frozen audit handoffs
   -h, --help                Show this help
 
-All write modes fail closed unless the independent audit admission passes.
-Publication and Meme initialization reuse one publisher profile and one Move
-package address. Global Meme creation remains closed after this command.
+Write modes fail closed unless independent audit admission passes or
+--skip-audit is explicitly supplied. Skipping audit does not skip ABI checks,
+Move tests, initialization checks, or post-deployment verification. Publication
+and Meme initialization reuse one publisher profile and one Move package
+address. Global Meme creation remains closed after this command.
 EOF
 }
 
 while (($# > 0)); do
   case "$1" in
     --preflight-only) PREFLIGHT_ONLY=1; shift ;;
+    --skip-audit) SKIP_AUDIT=1; shift ;;
     --no-fund) FUND_ACCOUNT=0; shift ;;
     --start-host)
       if [[ "$START_MODE" == "docker" ]]; then
@@ -121,24 +126,37 @@ for required_command in node jq; do
   fi
 done
 
-admission_args=(
-  --project-dir "$PROJECT_DIR"
-  --canary-config "$CANARY_CONFIG_FILE"
-  --audit-manifest "$AUDIT_MANIFEST_FILE"
-  --audit-attestation "$AUDIT_ATTESTATION_FILE"
-  --audit-findings "$AUDIT_FINDINGS_FILE"
-  --audit-handoff-root "$AUDIT_HANDOFF_ROOT"
-)
+if [[ "$SKIP_AUDIT" == "1" ]]; then
+  cat >&2 <<'EOF'
+WARNING: INDEPENDENT AUDIT ADMISSION IS BEING SKIPPED.
+This Devnet deployment must be treated as unaudited and must not be promoted
+to Mainnet or represented as audit-approved.
+EOF
+  echo "Step 1/6: audit admission explicitly skipped for Devnet."
+else
+  admission_args=(
+    --project-dir "$PROJECT_DIR"
+    --canary-config "$CANARY_CONFIG_FILE"
+    --audit-manifest "$AUDIT_MANIFEST_FILE"
+    --audit-attestation "$AUDIT_ATTESTATION_FILE"
+    --audit-findings "$AUDIT_FINDINGS_FILE"
+    --audit-handoff-root "$AUDIT_HANDOFF_ROOT"
+  )
 
-echo "Step 1/6: checking offline independent-audit admission..."
-node "$PROJECT_DIR/offchain/scripts/check-meme-v2-canary-admission.js" \
-  "${admission_args[@]}"
+  echo "Step 1/6: checking offline independent-audit admission..."
+  node "$PROJECT_DIR/offchain/scripts/check-meme-v2-canary-admission.js" \
+    "${admission_args[@]}"
+fi
 
 echo "Step 2/6: checking the current Devnet chain and 0x5/0x7 ABIs..."
 "$SCRIPT_DIR/devnet-deploy.sh" --check-only
 
 if [[ "$PREFLIGHT_ONLY" == "1" ]]; then
-  echo "Devnet release preflight passed. No profile was read and no transaction was submitted."
+  if [[ "$SKIP_AUDIT" == "1" ]]; then
+    echo "Unaudited Devnet preflight passed. Audit admission was skipped; no transaction was submitted."
+  else
+    echo "Devnet release preflight passed. No profile was read and no transaction was submitted."
+  fi
   exit 0
 fi
 
@@ -152,19 +170,24 @@ fi
 # profile.env contains public paths and addresses, never the private key.
 source "$ENV_FILE"
 
-publish_audit_args=(
-  --canary-config "$CANARY_CONFIG_FILE"
-  --audit-manifest "$AUDIT_MANIFEST_FILE"
-  --audit-attestation "$AUDIT_ATTESTATION_FILE"
-  --audit-findings "$AUDIT_FINDINGS_FILE"
-  --audit-handoff-root "$AUDIT_HANDOFF_ROOT"
-)
+publish_audit_args=()
+if [[ "$SKIP_AUDIT" == "1" ]]; then
+  publish_audit_args+=(--skip-audit)
+else
+  publish_audit_args+=(
+    --audit-manifest "$AUDIT_MANIFEST_FILE"
+    --audit-attestation "$AUDIT_ATTESTATION_FILE"
+    --audit-findings "$AUDIT_FINDINGS_FILE"
+    --audit-handoff-root "$AUDIT_HANDOFF_ROOT"
+  )
+fi
 
 echo "Step 4/6: compiling, testing, and publishing the combined Move package..."
 "$SCRIPT_DIR/devnet-deploy.sh" \
   --profile "$APTOS_DEVNET_PROFILE" \
   --profile-dir "$APTOS_DEVNET_PROFILE_DIR" \
   --deployment "$DEPLOYMENT_FILE" \
+  --canary-config "$CANARY_CONFIG_FILE" \
   --no-fund \
   "${publish_audit_args[@]}"
 
@@ -183,10 +206,18 @@ echo "Step 5/6: initializing Meme V2 with creation closed..."
 
 module_address="$(jq -r '.moduleAddress' "$MEME_DEPLOYMENT_FILE")"
 controller_address="$(jq -r '.controllerAddress' "$MEME_DEPLOYMENT_FILE")"
+release_mode="devnet-canary"
+if [[ "$SKIP_AUDIT" == "1" ]]; then
+  release_mode="devnet-unaudited"
+fi
 deployment_tmp="$DEPLOYMENT_FILE.release.tmp"
-jq --slurpfile meme "$MEME_DEPLOYMENT_FILE" '
+jq \
+  --arg releaseMode "$release_mode" \
+  --argjson auditSkipped "$([[ "$SKIP_AUDIT" == "1" ]] && echo true || echo false)" \
+  --slurpfile meme "$MEME_DEPLOYMENT_FILE" '
   . + {
-    releaseMode: "devnet-canary",
+    releaseMode: $releaseMode,
+    auditSkipped: $auditSkipped,
     canaryPolicy: $meme[0].canaryPolicy,
     canaryConfigSha256: $meme[0].canaryConfigSha256,
     meme: {
@@ -212,6 +243,7 @@ echo "Step 6/6: release deployment verified."
 echo "  Module: $module_address"
 echo "  Controller: $controller_address"
 echo "  Creation enabled: false"
+echo "  Audit skipped: $([[ "$SKIP_AUDIT" == "1" ]] && echo true || echo false)"
 echo "  Deployment: $DEPLOYMENT_FILE"
 
 case "$START_MODE" in

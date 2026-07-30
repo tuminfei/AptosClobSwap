@@ -306,6 +306,53 @@ export interface MemeTradesResponse {
   trades: MemeCurveTrade[];
 }
 
+export interface MemeCandle extends Candle {
+  endTime: string;
+}
+
+export interface MemeCandlesResponse {
+  ledgerVersion: string;
+  launchId: string;
+  interval: string;
+  priceDecimals: number;
+  tokenDecimals: number;
+  candles: MemeCandle[];
+}
+
+export interface MemeMarketPeriod {
+  changeBps: string | null;
+  highPriceOctas: string | null;
+  lowPriceOctas: string | null;
+  aptVolume: string;
+  tokenVolume: string;
+  tradeCount: number;
+  buyCount: number;
+  sellCount: number;
+  traderCount: number;
+  buyerCount: number;
+  sellerCount: number;
+}
+
+export interface MemeMarketStatsResponse {
+  ledgerVersion: string;
+  generatedAt: string;
+  launchId: string;
+  priceDecimals: number;
+  currentPriceOctas: string;
+  priceSource: "last_trade" | "curve_spot";
+  fullyDilutedValueOctas: string;
+  circulatingSupply: string;
+  soldBps: string;
+  allTime: {
+    aptVolume: string;
+    tokenVolume: string;
+    tradeCount: number;
+    traderCount: number;
+  };
+  periods: Record<"5m" | "1h" | "4h" | "24h", MemeMarketPeriod>;
+  lastTradeAt: string | null;
+}
+
 export interface EntryData {
   function: `${string}::${string}::${string}`;
   typeArguments: string[];

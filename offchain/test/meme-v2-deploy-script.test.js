@@ -55,9 +55,24 @@ test("documents one package profile and the explicit creation gate", async () =>
   assert.match(result.stdout, /one Move package at one address/);
   assert.match(result.stdout, /--enable-creation/);
   assert.match(result.stdout, /--canary/);
+  assert.match(result.stdout, /--skip-audit/);
   assert.match(result.stdout, /--audit-attestation/);
   assert.match(result.stdout, /--audit-findings/);
   assert.match(result.stdout, /no implicit defaults/i);
+});
+
+test("restricts skip-audit to a Devnet canary write", async () => {
+  const result = await runScript(["--skip-audit"]);
+
+  assert.equal(result.status, 2);
+  assert.match(
+    result.stderr,
+    /supported only with --network devnet --canary/,
+  );
+
+  const source = readFileSync(script, "utf8");
+  assert.match(source, /deployment_mode="devnet-canary-unaudited"/);
+  assert.match(source, /auditSkipped: \$auditSkipped/);
 });
 
 test("rejects canary mode outside Devnet before profile or network work", async () => {
